@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空中弦琴 Air Strings</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:#fff;
+    font-family:"Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
+  canvas { display:block; width:100vw; height:100vh; touch-action:none; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 40%, #1d1430, #05040a 70%); }
+  .card { width:min(520px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; text-align:center; }
+  h1 { font-weight:600; letter-spacing:.12em; margin:0 0 20px; text-shadow:0 0 18px #ff7ac8; }
+  ul { text-align:left; line-height:1.9; color:#d8d4e6; padding-left:20px; }
+  button { font:inherit; border:1px solid #ffffff55; background:#ffffff14; color:#fff;
+    border-radius:999px; padding:10px 22px; cursor:pointer; }
+  button:hover { background:#ffffff2e; }
+  #msg { min-height:1.5em; color:#ffb4c8; white-space:pre-line; }
+  #bar { position:fixed; left:12px; bottom:12px; right:12px; display:none; gap:8px; flex-wrap:wrap; align-items:center; }
+  #bar button { padding:6px 14px; font-size:13px; background:#0008; }
+  #info { font-size:13px; text-shadow:0 1px 3px #000; margin-left:auto; }
+  #hud { position:fixed; top:10px; left:50%; transform:translateX(-50%); width:min(760px, calc(100vw - 32px));
+    display:none; text-align:center; background:#0a0612b8; border:1px solid #ffffff26; border-radius:16px;
+    padding:10px 14px; box-sizing:border-box; pointer-events:none; }
+  #hTitle { font-size:19px; font-weight:700; color:#ffd1ec; }
+  #hText { font-size:14px; margin:4px 0; color:#eae6f5; white-space:pre-line; }
+  #hNotes { display:flex; gap:5px; justify-content:center; flex-wrap:wrap; }
+  #hNotes span { padding:3px 9px; border-radius:8px; background:#ffffff1c; font-size:15px; }
+  #hNotes span.done { background:#2c8f6a; }
+  #hNotes span.now { background:#ffd45a; color:#201500; font-weight:700; transform:scale(1.18); }
+  #hNotes i { width:100%; height:0; }
+  #hFeed { min-height:1.4em; font-size:15px; margin-top:4px; color:#8fffd2; }
+  #bar button.primary, button.primary { border-color:#ffd45a; color:#ffe7a0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="start"><div class="card">
+  <h1>空中弦琴</h1>
+  <ul>
+    <li><b>雙手拉弦</b>：一手捏合（拇指＋食指），另一手也捏合，兩手之間出現一條弦；拉開調整長度，放開手指，弦就停在空中。</li>
+    <li><b>單手畫弦</b>：捏合、移動、放開。</li>
+    <li><b>撥弦</b>：張開手，用指尖掃過弦。揮得越快，聲音越大、火花越多。</li>
+    <li><b>改音高</b>：捏住弦的端點拖動。弦越長音越低。</li>
+    <li><b>刪除</b>：握拳碰端點刪一條；雙手握拳停 1.2 秒全部清除。</li>
+    <li><b>手勢選單</b>：攝影機開啟後，食指停在按鈕上約 1 秒，或對著按鈕捏合即可點選；右側「手勢選單」有放大版按鈕，也能換樂器。</li>
+  </ul>
+  <p><button id="goGame" class="primary">🎵 開始學歌（攝影機）</button></p>
+  <p><button id="goCam">自由演奏（攝影機）</button> <button id="goMouse">只用滑鼠試玩</button></p>
+  <p><a href="ink.html" style="color:#ffe7a0">水墨弦琴 &rarr;</a>　<a href="pan.html" style="color:#ffe7a0">水墨手碟 &rarr;</a>　<a href="abstract.html" style="color:#ffe7a0">點線面交響 &rarr;</a></p>
+  <div id="msg"></div>
+</div></div>
+
+<div id="hud"><div id="hTitle"></div><div id="hText"></div><div id="hNotes"></div><div id="hFeed"></div></div>
+
+<div id="bar">
+  <button id="bGame" class="primary"></button>
+  <button id="bDemo">重聽示範 (R)</button>
+  <button id="bNext">跳過此關 (N)</button>
+  <button id="bSpeed"></button>
+  <button id="bScale"></button>
+  <button id="bSkel">骨架 (H)</button>
+  <button id="bUndo">復原一條 (Z)</button>
+  <button id="bClear">全部清除 (C)</button>
+  <button id="bFull">全螢幕 (F)</button>
+  <button id="bRec">⏺ 錄影分享</button>
+  <span id="info"></span>
+</div>
+
+<script src="gesture.js"></script>
+<script type="module">
+const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+let W = 0, H = 0, S = 1;               // S：畫面尺寸比例
+
+const MAX_STRINGS = 42;                // 致敬 Pikasso 42 弦吉他
+const TIPS = [4, 8, 12, 16, 20];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const COLORS = [[255,110,190],[120,255,215],[255,245,225],[255,140,170],[130,220,255]];
+
+const strings = [], sparks = [], hands = [];
+let colorIndex = 0, handSeq = 0, quantize = true, showSkeleton = true, clearHold = 0;
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const ow = W, oh = H;
+  W = innerWidth; H = innerHeight; S = Math.max(.5, Math.hypot(W, H) / 1700);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (ow && oh) for (const s of strings) for (const p of [s.a, s.b]) { p.x *= W / ow; p.y *= H / oh; }
+}
+addEventListener('resize', resize); resize();
+
+/* ---------------- 聲音：Karplus-Strong 撥弦合成 ---------------- */
+let ac, master, send;
+const cache = new Map();
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new AudioContext();
+  master = ac.createGain(); master.gain.value = .8;
+  const comp = ac.createDynamicsCompressor();
+  master.connect(comp).connect(ac.destination);
+  const reverb = ac.createConvolver();
+  const len = ac.sampleRate * 3, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  }
+  reverb.buffer = ir;
+  send = ac.createGain(); send.gain.value = .35;
+  send.connect(reverb).connect(master);
+}
+function stringBuffer(freq) {
+  const key = Math.round(1200 * Math.log2(freq) / 10);   // 以 10 音分分組快取
+  if (cache.has(key)) return cache.get(key);
+  const sr = ac.sampleRate, n = Math.floor(sr * 3);
+  const period = sr / freq - .5, size = Math.floor(period), frac = period - size;
+  const ap = (1 - frac) / (1 + frac);                    // 全通濾波器做精準音高
+  const ring = new Float32Array(size);
+  let lp = 0;
+  for (let i = 0; i < size; i++) { lp += .6 * (Math.random() * 2 - 1 - lp); ring[i] = lp; }
+  const mean = ring.reduce((a, b) => a + b, 0) / size;
+  for (let i = 0; i < size; i++) ring[i] -= mean;
+  const buf = ac.createBuffer(1, n, sr), out = buf.getChannelData(0);
+  const decay = Math.pow(.001, 1 / (freq * 3.5));
+  let prev = 0, x1 = 0, y1 = 0, idx = 0;
+  for (let i = 0; i < n; i++) {
+    const v = ring[idx];
+    out[i] = v * Math.min(1, (n - i) / (sr * .2));
+    const avg = (v + prev) * .5 * decay; prev = v;
+    const y = ap * avg + x1 - ap * y1; x1 = avg; y1 = y;
+    ring[idx] = y; idx = (idx + 1) % size;
+  }
+  if (cache.size > 120) cache.delete(cache.keys().next().value);
+  cache.set(key, buf);
+  return buf;
+}
+const NOTE = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const PENTA = [0, 2, 4, 7, 9];
+function midiOf(s) {
+  if (s.midi) return s.midi;
+  const t = Math.min(1, Math.max(0, (dist(s.a, s.b) / Math.hypot(W, H) - .05) / .8));
+  const midi = 81 - 41 * Math.pow(t, .65);               // 短 = A5，長 = 約 E2
+  if (!quantize) return midi;
+  let best = 0, bd = 99;
+  for (let m = 36; m <= 84; m++) if (PENTA.includes(m % 12) && Math.abs(m - midi) < bd) { best = m; bd = Math.abs(m - midi); }
+  return best;
+}
+const noteName = m => NOTE[Math.round(m) % 12] + (Math.floor(Math.round(m) / 12) - 1);
+function playString(s, strength) {
+  if (!ac) return;
+  const src = ac.createBufferSource(), g = ac.createGain(), pan = ac.createStereoPanner();
+  src.buffer = stringBuffer(440 * Math.pow(2, (midiOf(s) - 69) / 12));
+  g.gain.value = .12 + .5 * strength;
+  pan.pan.value = Math.max(-.8, Math.min(.8, (s.a.x + s.b.x) / W - 1));
+  src.connect(g).connect(pan); pan.connect(master); pan.connect(send);
+  src.start();
+}
+
+/* ---------------- 弦與火花 ---------------- */
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+function newString(p) {
+  const s = { a:{x:p.x, y:p.y}, b:{x:p.x, y:p.y}, holdA:null, holdB:null,
+    color:COLORS[colorIndex++ % COLORS.length], energy:0, pluckU:.5, born:performance.now(), last:0, seed:Math.random() * 10 };
+  strings.push(s);
+  if (strings.length > MAX_STRINGS) strings.shift();
+  return s;
+}
+function remove(s) {
+  const i = strings.indexOf(s);
+  if (i >= 0) { strings.splice(i, 1); burst(s, 24); }
+}
+function burst(s, n) { for (let i = 0; i < n; i++) spawnSpark(s, Math.random(), 1); }
+function clearAll() { for (const s of [...strings]) remove(s); for (const h of hands) h.grab = null; mouse.grab = null; }
+function spawnSpark(s, u, power) {
+  if (sparks.length > 900) return;
+  const x = s.a.x + (s.b.x - s.a.x) * u, y = s.a.y + (s.b.y - s.a.y) * u;
+  const ang = Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x) + (Math.random() < .5 ? 1 : -1) * Math.PI / 2 + (Math.random() - .5) * 2;
+  const v = (40 + Math.random() * 320 * power) * S;
+  sparks.push({ x, y, vx:Math.cos(ang) * v, vy:Math.sin(ang) * v, life:1, decay:.6 + Math.random() * 1.4, color:s.color });
+}
+function pluck(s, u, speed) {
+  const now = performance.now();
+  if (game && s.midi && (game.demo || now - s.last < 150)) return;
+  if (now - s.last < 110) return;
+  s.last = now;
+  const strength = Math.min(1, speed / (2200 * S));
+  s.energy = Math.min(1, .45 + strength); s.pluckU = Math.min(.85, Math.max(.15, u));
+  for (let i = 0, n = 14 + strength * 50; i < n; i++)
+    spawnSpark(s, Math.min(1, Math.max(0, u + (Math.random() - .5) * .25)), .4 + strength);
+  playString(s, strength);
+  if (game && s.midi) onNote(s);
+}
+// 指尖軌跡 p→q 是否穿過弦
+function sweep(p, q, dt, skip) {
+  const move = dist(p, q);
+  if (move < 2 || move > Math.hypot(W, H) * .4) return;
+  const now = performance.now();
+  for (const s of strings) {
+    if (s === skip || s.holdA || s.holdB || now - s.born < 450) continue;
+    if (s.midi && q.y <= p.y) continue;      // 遊戲弦只認「往下撥」，抬手移動不會誤觸
+    const rx = q.x - p.x, ry = q.y - p.y, sx = s.b.x - s.a.x, sy = s.b.y - s.a.y;
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-6) continue;
+    const t = ((s.a.x - p.x) * sy - (s.a.y - p.y) * sx) / den;
+    const u = ((s.a.x - p.x) * ry - (s.a.y - p.y) * rx) / den;
+    if (t >= 0 && t < 1 && u > .02 && u < .98) pluck(s, u, move / dt);
+  }
+}
+
+/* ---------------- 捏合操作（手與滑鼠共用） ---------------- */
+function nearestEnd(p, radius) {
+  let found = null, bd = radius;
+  for (const s of strings) for (const end of ['a', 'b']) {
+    if (s.midi || s[holdKey(end)]) continue;
+    const d = dist(p, s[end]);
+    if (d < bd) { bd = d; found = { s, end }; }
+  }
+  return found;
+}
+const holdKey = end => end === 'a' ? 'holdA' : 'holdB';
+function grabStart(h, p) {
+  if (game && level().type !== 'pull') return;
+  // 1. 另一手正在拉一條新弦：把它固定的起點交給這隻手（雙手拉弦）
+  for (const o of [...hands, mouse]) {
+    const g = o.grab;
+    if (o === h || !g || !g.fresh) continue;
+    const other = g.end === 'a' ? 'b' : 'a';
+    if (!g.s[holdKey(other)]) {
+      g.s[holdKey(other)] = h; h.grab = { s:g.s, end:other, fresh:false };
+      g.s[other].x = p.x; g.s[other].y = p.y; g.fresh = false;
+      return;
+    }
+  }
+  // 2. 抓住既有端點
+  const near = nearestEnd(p, 38 * S);
+  if (near) { near.s[holdKey(near.end)] = h; h.grab = { ...near, fresh:false }; return; }
+  // 3. 開新弦
+  const s = newString(p); s.holdB = h; h.grab = { s, end:'b', fresh:true };
+}
+function grabMove(h, p) {
+  const g = h.grab;
+  if (!g) return;
+  g.s[g.end].x = p.x; g.s[g.end].y = p.y;
+}
+function grabEnd(h) {
+  const g = h.grab;
+  if (!g) return;
+  h.grab = null;
+  g.s[holdKey(g.end)] = null;
+  if (g.s.holdA || g.s.holdB) return;
+  if (dist(g.s.a, g.s.b) < 60 * S) { remove(g.s); return; }
+  g.s.born = performance.now(); g.s.energy = .8; g.s.pluckU = .5;
+  burst(g.s, 20); playString(g.s, .35);
+  if (game) checkPull(g.s);
+}
+
+/* ---------------- 滑鼠備用操作 ---------------- */
+const mouse = { grab:null, x:0, y:0, t:0 };
+canvas.addEventListener('pointerdown', e => { initAudio(); canvas.setPointerCapture(e.pointerId); grabStart(mouse, {x:e.clientX, y:e.clientY}); });
+canvas.addEventListener('pointermove', e => {
+  const p = { x:e.clientX, y:e.clientY }, dt = Math.max(.008, (e.timeStamp - mouse.t) / 1000);
+  if (mouse.grab) grabMove(mouse, p); else if (mouse.t) sweep(mouse, p, dt);
+  Object.assign(mouse, p, { t:e.timeStamp });
+});
+for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => grabEnd(mouse));
+
+/* ---------------- 手部追蹤 ---------------- */
+let landmarker, video, lastVideoTime = -1, lastDetect = 0;
+async function startCamera() {
+  const msg = $('msg');
+  if (!navigator.mediaDevices?.getUserMedia) {
+    msg.textContent = '這裡無法使用攝影機。\n請改用 Chrome、Edge 或 Safari 開啟（本機版請點 start.bat），或用滑鼠試玩。';
+    return;
+  }
+  try {
+    msg.textContent = '要求攝影機權限中…';
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:1280}, height:{ideal:720}, facingMode:'user' }, audio:false });
+    video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.srcObject = stream;
+    await video.play();
+    msg.textContent = '載入手部追蹤模型中（第一次需要網路）…';
+    await loadModel();
+    enter();
+  } catch (err) {
+    console.error(err);
+    video?.srcObject?.getTracks().forEach(t => t.stop()); video = null;
+    const why = { NotAllowedError:'攝影機權限被拒絕，請在網址列允許攝影機後重試。',
+      NotFoundError:'找不到攝影機。', NotReadableError:'攝影機被其他程式占用（例如 Zoom、OBS）。' };
+    msg.textContent = why[err.name] || '啟動失敗：' + err.message;
+  }
+}
+async function loadModel() {
+  const { HandLandmarker, FilesetResolver } = await import(VISION + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
+  const make = delegate => HandLandmarker.createFromOptions(files, {
+    baseOptions:{ modelAssetPath:MODEL, delegate }, runningMode:'VIDEO', numHands:2,
+    minHandDetectionConfidence:.5, minHandPresenceConfidence:.5, minTrackingConfidence:.5 });
+  landmarker = await make('GPU').catch(() => make('CPU'));
+}
+// 影片以 cover 方式鋪滿並左右鏡像
+function videoRect() {
+  const k = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const w = video.videoWidth * k, h = video.videoHeight * k;
+  return { x:(W - w) / 2, y:(H - h) / 2, w, h };
+}
+function detect(now) {
+  if (!landmarker || !video || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  const r = videoRect();
+  const found = res.landmarks.map(lm => lm.map(p => ({ x:r.x + (1 - p.x) * r.w, y:r.y + p.y * r.h })));
+  updateHands(GestureUI.filter(found, now), now);
+}
+function updateHands(found, now) {
+  const dt = Math.min(.1, Math.max(.008, (now - lastDetect) / 1000)); lastDetect = now;
+  const free = new Set(hands);
+  for (const pts of found) {
+    let h = null, bd = 320 * S;
+    for (const o of free) { const d = dist(o.pts[0], pts[0]); if (d < bd) { bd = d; h = o; } }
+    if (h) {
+      free.delete(h);
+      const prev = h.pts;
+      h.pts = pts.map((p, i) => {             // 自適應平滑：慢動作穩、快動作跟手
+        const a = Math.min(1, .35 + dist(p, prev[i]) / (60 * S));
+        return { x:prev[i].x + (p.x - prev[i].x) * a, y:prev[i].y + (p.y - prev[i].y) * a };
+      });
+      h.prev = prev;
+    } else {
+      h = { id:++handSeq, pts, prev:pts, pinch:false, fist:false, grab:null, age:0, fistFrames:0 };
+      hands.push(h);
+    }
+    h.seen = now; h.age++;
+    gesture(h, dt);
+  }
+  for (const h of [...hands]) if (now - h.seen > 300) { grabEnd(h); hands.splice(hands.indexOf(h), 1); }
+}
+function gesture(h, dt) {
+  const p = h.pts, palm = dist(p[0], p[9]) || 1;
+  const curled = [8, 12, 16, 20].filter(i => dist(p[0], p[i]) < palm * 1.15).length;
+  h.fistFrames = curled === 4 ? h.fistFrames + 1 : 0;
+  h.fist = h.fistFrames >= 3;
+  const gap = dist(p[4], p[8]) / palm;
+  const was = h.pinch;
+  h.pinch = curled < 4 && (was ? gap < .48 : gap < .28 && h.age > 2);
+  h.point = { x:(p[4].x + p[8].x) / 2, y:(p[4].y + p[8].y) / 2 };
+  if (game && level().type !== 'pull') {      // 遊戲撥弦關卡：只用食指指尖
+    sweep(h.prev[8], p[8], dt);
+    return;
+  }
+  if (h.pinch && !was) grabStart(h, h.point);
+  else if (h.pinch) grabMove(h, h.point);
+  else if (was) grabEnd(h);
+  if (h.fist) {
+    const near = nearestEnd(p[9], palm * .7);
+    if (near && !near.s.holdA && !near.s.holdB) remove(near.s);
+  } else if (!h.pinch && !was && curled < 4) {
+    for (const i of TIPS) sweep(h.prev[i], p[i], dt);
+  }
+}
+
+/* ---------------- 生日快樂歌教學遊戲 ---------------- */
+let SCALE = [], PHRASES = [], LEVELS = [];
+const NAMES = { 0:['Do','1'], 2:['Re','2'], 4:['Mi','3'], 5:['Fa','4'], 7:['Sol','5'], 9:['La','6'], 11:['Si','7'] };
+function loadSong(song, { tutorial, challenge }) {
+  SCALE = song.scale.map(midi => {
+    const [name, num] = NAMES[midi % 12];
+    const low = midi < 60, high = midi >= 72;
+    return { midi, name:(low ? '低' : high ? '高' : '') + name, num:num + (low ? '\u0323' : high ? '\u0307' : '') };
+  });
+  PHRASES = song.phrases.map(ph => ph.map(([midi, beats]) => [song.scale.indexOf(midi), beats]));
+  if (song.mode === 'meteor') {
+    LEVELS = [{ type:'rhythm', meteor:true, seq:[], title:'☄️ 流星挑戰', text:'撥中落下的星星，避開紅色炸彈！漏接或撥到炸彈會少一顆心。' },
+      { type:'done', title:'☄️ 挑戰結束', text:'' }];
+    return;
+  }
+  const list = [];
+  if (tutorial && !challenge) list.push(
+    { type:'play', title:'學撥弦', text:'伸出食指，從發光弦的上方「往下」掃過。抬手移到別條弦時不會發聲。', seq:[[0,1],[3,1],[song.scale.length - 1,1]] },
+    { type:'pull', title:'學拉弦', text:'兩手都捏合（拇指＋食指），分別對準兩個黃色光圈，再一起放開。' });
+  if (!challenge) PHRASES.forEach((seq, i) => list.push({ type:'play', demo:true, seq, title:`${song.title} 第 ${i + 1} 句`,
+    text:'先看示範，再跟著黃色箭頭一個音一個音撥。不限時間。' }));
+  if (!challenge) list.push({ type:'play', full:true, seq:PHRASES.flat(), title:`${song.title} 完整演奏`, text:'不限時間，把整首歌彈完！連續撥對會累積連擊加分。' });
+  list.push({ type:'rhythm', seq:PHRASES.flat(), title:`${song.title} 節奏挑戰`, text:'跟著鼓點！光球落到弦上的瞬間往下撥。R 重新開始，T 換速度。' });
+  list.forEach((l, i) => l.title = `第 ${i + 1} 關　${l.title}`);
+  list.push({ type:'done', title:`🎉 ${song.title} 完成！`, text:'' });
+  LEVELS = list;
+}
+let game = null, freeStrings = [];
+const level = () => LEVELS[game.level];
+
+const stringX = i => W * (.04 + .92 * (i + .5) / SCALE.length);
+function layoutGame() {
+  strings.length = 0;
+  if (level().type === 'pull') return;
+  const col = W * .92 / SCALE.length, y = H * .64;
+  SCALE.forEach((n, i) => {
+    const half = col * (.86 - .042 * i) / 2;   // 越低的音弦越長
+    strings.push({ a:{x:stringX(i) - half, y}, b:{x:stringX(i) + half, y}, holdA:null, holdB:null, midi:n.midi, idx:i,
+      color:COLORS[i % COLORS.length], energy:0, pluckU:.5, born:0, last:0, seed:i });
+  });
+}
+function setLevel(i) {
+  for (const h of [...hands, mouse]) h.grab = null;
+  stopBeat(); game.run = null;
+  Object.assign(game, { level:i, pos:0, demo:null, nextAt:0, wrong:0, started:0, boom:0, combo:0 });
+  if (LEVELS[i].full) Object.assign(game, { score:0, maxCombo:0 });
+  layoutGame();
+  const L = level();
+  $('hTitle').textContent = L.title; $('hText').textContent = L.text; $('hFeed').textContent = '';
+  if (L.type === 'done') $('hText').textContent = game.result;
+  $('bDemo').style.display = L.type === 'play' || L.type === 'rhythm' ? '' : 'none';
+  $('bDemo').textContent = L.type === 'rhythm' ? '重新開始 (R)' : '重聽示範 (R)';
+  $('bNext').textContent = L.type === 'done' ? '再玩一次 (N)' : '跳過此關 (N)';
+  renderNotes();
+  if (L.demo) startDemo(1.2);
+  if (L.type === 'rhythm') startRhythm(1.5);
+}
+function renderNotes() {
+  const L = level();
+  let html = '', seq = L.seq || [], from = 0;
+  if (L.meteor) { const n = Math.max(0, game.run?.lives ?? 5); $('hNotes').innerHTML = '❤️'.repeat(n) + '🤍'.repeat(5 - n); return; }
+  if (L.full) {                               // 完整演奏只顯示目前這一句
+    for (const ph of PHRASES) { if (game.pos < from + ph.length || ph === PHRASES.at(-1)) { seq = ph; break; } from += ph.length; }
+  }
+  if (L.type === 'rhythm') {
+    const k = Math.max(0, game.run ? game.run.notes.findIndex(n => !n.hit) : 0);
+    from = 0;
+    for (const ph of PHRASES) { if (k < from + ph.length || ph === PHRASES.at(-1)) { seq = ph; break; } from += ph.length; }
+    game.pos = k;
+  }
+  const cur = game.demo ? game.demo.i - 1 : game.pos - from;
+  seq.forEach(([n], i) => html += `<span class="${i === cur ? 'now' : i < cur ? 'done' : ''}">${SCALE[n].name}</span>`);
+  $('hNotes').innerHTML = html;
+}
+function startDemo(delay = .3) {
+  if (game && level().type === 'rhythm' && !game.nextAt) return startRhythm(.6);
+  if (!game || level().type !== 'play' || game.nextAt) return;
+  game.demo = { i:0, at:performance.now() + delay * 1000 };
+  game.pos = 0; game.wrong = 0; game.started = 0; game.combo = 0; game.score = 0; game.maxCombo = 0;
+  $('hFeed').textContent = '👀 示範中，先看和聽…';
+  renderNotes();
+}
+function onNote(s) {
+  const L = level();
+  if (L.type === 'rhythm') return onBeat(s);
+  if (L.type !== 'play' || game.nextAt) return;
+  const want = L.seq[game.pos][0];
+  if (s.idx !== want) {
+    game.wrong++; game.combo = 0; shake(5);
+    $('hFeed').textContent = `這是 ${SCALE[s.idx].name}，目標是 ${SCALE[want].name}`;
+    return;
+  }
+  game.started ||= performance.now();
+  game.pos++; game.combo++;
+  game.maxCombo = Math.max(game.maxCombo || 0, game.combo);
+  game.score = (game.score || 0) + (100 + Math.min(game.combo, 30) * 10) * multiplier();
+  celebrate(s, 'perfect');
+  $('hFeed').textContent = ['很好！', '對了！', '漂亮！'][game.pos % 3] + `　${game.pos}/${L.seq.length}　🔥 連擊 ${game.combo}　分數 ${game.score}`;
+  if (game.pos === L.seq.length) {
+    if (L.full) {
+      const acc = Math.round(100 * L.seq.length / (L.seq.length + game.wrong));
+      const stars = acc >= 95 ? 3 : acc >= 80 ? 2 : 1;
+      const secs = Math.round((performance.now() - game.started) / 1000);
+      game.result = `${'⭐'.repeat(stars)}　分數 ${game.score}　準確率 ${acc}%　最高連擊 ${game.maxCombo}　用時 ${secs} 秒`;
+      const reward = window.AirApp?.finish({ song:game.song, stars, acc, score:game.score, combo:game.maxCombo });
+      if (reward) game.result += `\n${reward}`;
+    }
+    pass();
+  }
+  renderNotes();
+}
+function pass() {
+  if (level().type === 'pull') window.AirApp?.tutorialDone();
+  $('hFeed').textContent = '✅ 過關！'; game.nextAt = performance.now() + 1500;
+}
+const pullTargets = () => [{ x:W * .25, y:H * .6 }, { x:W * .75, y:H * .6 }];
+function checkPull(s) {
+  if (level().type !== 'pull' || game.nextAt) return;
+  const [l, r] = pullTargets(), tol = 90 * S;
+  const ok = (dist(s.a, l) < tol && dist(s.b, r) < tol) || (dist(s.a, r) < tol && dist(s.b, l) < tol);
+  if (ok) pass();
+  else { remove(s); $('hFeed').textContent = '兩端要對準黃色光圈，再試一次'; }
+}
+function updateGame(now) {
+  if (!game) return;
+  const L = level();
+  if (game.nextAt && now >= game.nextAt) return setLevel(game.level + 1);
+  if (game.demo && now >= game.demo.at) {
+    const d = game.demo;
+    if (d.i >= L.seq.length) { game.demo = null; $('hFeed').textContent = '👉 換你了！'; renderNotes(); return; }
+    const [n, beats] = L.seq[d.i++], s = strings[n];
+    s.energy = .9; s.pluckU = .5; playString(s, .45);
+    for (let k = 0; k < 18; k++) spawnSpark(s, Math.random(), .6);
+    d.at = now + beats * beatSec() * .85 * 1000;
+    renderNotes();
+  }
+  if (L.type === 'rhythm') updateRhythm();
+  if (L.type === 'done' && now > game.boom) {
+    game.boom = now + 220;
+    const x = W * (.1 + Math.random() * .8), y = H * (.2 + Math.random() * .5);
+    const s = { a:{x:x - 4, y}, b:{x:x + 4, y}, color:COLORS[Math.random() * COLORS.length | 0] };
+    for (let k = 0; k < 40; k++) spawnSpark(s, .5, 1.3);
+  }
+}
+function targetIndex() {
+  const L = level();
+  if (L.type === 'rhythm') return game.run?.notes.find(n => !n.hit && !n.bomb)?.idx ?? -1;
+  if (L.type !== 'play' || game.nextAt) return -1;
+  if (game.demo) return game.demo.i ? L.seq[game.demo.i - 1][0] : -1;
+  return L.seq[game.pos][0];
+}
+function drawGame(t) {
+  const L = level();
+  ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+  if (L.type === 'pull') {
+    const [l, r] = pullTargets();
+    ctx.setLineDash([10, 10]); ctx.strokeStyle = '#ffd45a88'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(r.x, r.y); ctx.stroke(); ctx.setLineDash([]);
+    for (const p of [l, r]) { ctx.beginPath(); ctx.arc(p.x, p.y, (34 + Math.sin(t * 5) * 6) * S, 0, 7); ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 4 * S; ctx.stroke(); }
+  } else if (L.type === 'play' || L.type === 'rhythm') {
+    const target = targetIndex();
+    for (const s of strings) {
+      const x = stringX(s.idx), on = s.idx === target, n = SCALE[s.idx];
+      ctx.fillStyle = on ? '#ffd45a' : '#fff';
+      ctx.font = `bold ${Math.round(Math.max(14, 24 * S))}px sans-serif`;
+      ctx.fillText(n.name, x, s.a.y + 52 * S);
+      ctx.font = `${Math.round(Math.max(12, 18 * S))}px sans-serif`;
+      ctx.fillText(`${n.num}　鍵${s.idx + 1}`, x, s.a.y + 80 * S);
+      if (!on || L.type === 'rhythm') continue;
+      const y = s.a.y - (62 + Math.abs(Math.sin(t * 5)) * 24) * S, k = 17 * S;
+      ctx.beginPath(); ctx.moveTo(x, y + k * 1.3); ctx.lineTo(x - k, y); ctx.lineTo(x - k * .4, y); ctx.lineTo(x - k * .4, y - k * 1.3);
+      ctx.lineTo(x + k * .4, y - k * 1.3); ctx.lineTo(x + k * .4, y); ctx.lineTo(x + k, y); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, s.a.y, (s.b.x - s.a.x) / 2 + 6, 30 * S, 0, 0, 7); ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 3 * S; ctx.stroke();
+    }
+    if (L.type === 'rhythm') drawRhythm();
+    drawFun(t);
+    for (const h of hands) { ctx.beginPath(); ctx.arc(h.pts[8].x, h.pts[8].y, 18 * S, 0, 7); ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 3 * S; ctx.stroke(); }
+  } else {
+    ctx.font = `${Math.round(150 * S)}px sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(game.song.icon, W / 2, H * .46);
+    if (game.grade) {
+      ctx.font = `bold ${Math.round(190 * S)}px sans-serif`; ctx.fillStyle = { S:'#ffd45a', A:'#ff8ad0', B:'#8fffd2', C:'#cfd6ff' }[game.grade];
+      ctx.fillText(game.grade, W / 2, H * .8);
+    }
+  }
+  ctx.shadowBlur = 0;
+}
+function releaseAll() { for (const h of [...hands, mouse]) grabEnd(h); }
+function showGameUi(on) {
+  $('hud').style.display = on ? 'block' : 'none';
+  for (const id of ['bScale', 'bUndo', 'bClear']) $(id).style.display = on ? 'none' : '';
+  for (const id of ['bDemo', 'bNext', 'bSpeed']) $(id).style.display = on ? '' : 'none';
+}
+function exitGame() {
+  if (!game) return;
+  releaseAll(); stopBeat(); game = null; strings.length = 0; strings.push(...freeStrings); showGameUi(false);
+}
+function startSong(song, opts) {
+  exitGame(); releaseAll();
+  loadSong(song, opts);
+  freeStrings = strings.splice(0);
+  fx.length = 0;
+  game = { song, result:'再挑戰一次，或回大廳選下一首。' };
+  showGameUi(true); setLevel(0);
+}
+/* ---------------- 熱力模式與特效 ---------------- */
+const FEVER = 10;                              // 連擊達此數進入熱力模式，分數加倍
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fx = [];
+let shakeUntil = 0, shakeSize = 0;
+const inFever = () => !!game && game.combo >= FEVER;
+const multiplier = () => inFever() ? 2 : 1;
+function shake(size) { if (!calm) { shakeSize = size; shakeUntil = performance.now() + 220; } }
+function applyShake(now) {
+  const left = (shakeUntil - now) / 220;
+  canvas.style.transform = left > 0 ? `translate(${(Math.random() - .5) * shakeSize * 2 * left}px, ${(Math.random() - .5) * shakeSize * 2 * left}px)` : '';
+}
+function tone(time, midi, length, volume, type, out) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  g.gain.setValueAtTime(.0001, time);
+  g.gain.exponentialRampToValueAtTime(volume, time + .02);
+  g.gain.exponentialRampToValueAtTime(.0001, time + length);
+  o.connect(g).connect(out); o.start(time); o.stop(time + length + .05);
+}
+function celebrate(s, kind) {
+  const perfect = kind === 'perfect';
+  fx.push({ x:(s.a.x + s.b.x) / 2, y:s.a.y, at:performance.now(), color:perfect ? [255,212,90] : s.color });
+  for (let i = 0; i < (perfect ? 26 : 8); i++) spawnSpark(inFever() ? { ...s, color:COLORS[i % COLORS.length] } : s, Math.random(), 1.2);
+  if (game.combo === FEVER) {
+    for (const o of strings) { o.energy = 1; burst(o, 14); }
+    shake(10);
+    if (ac) [72, 76, 79, 84].forEach((m, i) => tone(ac.currentTime + i * .06, m, .35, .12, 'triangle', master));
+  }
+}
+function drawFun(t) {
+  const now = performance.now();
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const e = fx[i], age = (now - e.at) / 450;
+    if (age >= 1) { fx.splice(i, 1); continue; }
+    ctx.beginPath(); ctx.arc(e.x, e.y, (20 + age * 110) * S, 0, 7);
+    ctx.strokeStyle = rgba(e.color, 1 - age); ctx.lineWidth = (8 * (1 - age) + 1) * S; ctx.stroke();
+  }
+  if (game.combo >= 3) {
+    ctx.textAlign = 'right'; ctx.fillStyle = inFever() ? `hsl(${t * 90 % 360} 100% 75%)` : '#fff';
+    ctx.font = `bold ${Math.round(76 * S)}px sans-serif`; ctx.fillText(game.combo, W - 30, H * .33);
+    ctx.font = `bold ${Math.round(22 * S)}px sans-serif`; ctx.fillText(inFever() ? 'FEVER ×2' : 'COMBO', W - 30, H * .33 + 30 * S);
+    ctx.textAlign = 'center';
+  }
+  if (inFever()) {
+    const shadow = ctx.shadowBlur; ctx.shadowBlur = 0;
+    ctx.strokeStyle = `hsl(${t * 90 % 360} 100% 65% / .55)`; ctx.lineWidth = 16; ctx.strokeRect(0, 0, W, H);
+    ctx.shadowBlur = shadow;
+  }
+}
+// 依每小節旋律挑和弦，作為伴奏
+const CHORDS = [{ root:48, tones:[60,64,67] }, { root:53, tones:[60,65,69] }, { root:55, tones:[59,62,67] }, { root:57, tones:[60,64,69] }];
+function pickChord(melody, from, to) {
+  let best = CHORDS[0], bestScore = -1;
+  for (const c of CHORDS) {
+    const score = melody.filter(n => n.at >= from && n.at < to)
+      .reduce((sum, n) => sum + (c.tones.some(t => t % 12 === n.midi % 12) ? n.beats * (n.at === from ? 2 : 1) : 0), 0);
+    if (score > bestScore) { best = c; bestScore = score; }
+  }
+  return best;
+}
+function scheduleBacking(at, t0, beat, melody, length, meter, pickup, loop) {
+  for (let from = pickup, bar = 0; from < length; from += meter, bar++) {
+    const chord = loop ? CHORDS[[0, 2, 3, 1][bar % 4]] : from + meter >= length ? CHORDS[0] : pickChord(melody, from, from + meter);
+    tone(at(t0 + from * beat), chord.root - 12, meter * beat * .9, .2, 'triangle', beatBus);
+    for (let b = 1; b < meter; b++) for (const m of chord.tones) tone(at(t0 + (from + b) * beat), m, beat * .55, .03, 'sine', beatBus);
+  }
+}
+function makeMeteors() {
+  const list = [];
+  let pos = 0, idx = 3, afterBomb = false;
+  while (pos < 60) {
+    const gap = pos < 20 ? 1.5 : pos < 40 ? 1 : .75;           // 越後面越密
+    const bomb = !afterBomb && pos > 6 && Math.random() < .16;
+    let next = Math.max(0, Math.min(7, idx + Math.floor(Math.random() * 5) - 2));
+    if ((bomb || afterBomb) && next === idx) next = (idx + 3) % 8;
+    idx = next; afterBomb = bomb;
+    list.push([idx, gap, bomb]); pos += gap;
+  }
+  return list;
+}
+
+/* ---------------- 節奏 ---------------- */
+const SPEEDS = [['慢', 60], ['中', 80], ['快', 100]];
+const PERFECT = .14, GOOD = .32;           // 秒；攝影機辨識有延遲，判定放寬
+let speed = 0, lag = .12, beatBus = null;
+const beatSec = () => 60 / SPEEDS[speed][1];
+const lagNow = () => video ? lag : 0;
+function drum(time, kind, accent) {
+  const g = ac.createGain();
+  g.connect(beatBus);
+  if (kind === 'hat') {
+    const len = Math.floor(ac.sampleRate * .05), b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const src = ac.createBufferSource(), hp = ac.createBiquadFilter();
+    src.buffer = b; hp.type = 'highpass'; hp.frequency.value = 6000; g.gain.value = .09;
+    src.connect(hp).connect(g); src.start(time);
+    return;
+  }
+  const o = ac.createOscillator();
+  const f = kind === 'click' ? (accent ? 1600 : 1100) : (accent ? 150 : 110);
+  o.frequency.setValueAtTime(f, time);
+  if (kind === 'kick') o.frequency.exponentialRampToValueAtTime(45, time + .12);
+  g.gain.setValueAtTime(kind === 'click' ? .18 : accent ? .55 : .28, time);
+  g.gain.exponentialRampToValueAtTime(.001, time + (kind === 'click' ? .06 : .18));
+  o.connect(g); o.start(time); o.stop(time + .2);
+}
+function stopBeat() { beatBus?.disconnect(); beatBus = null; }
+function startRhythm(delay = 1.2) {
+  const L = level(), beat = beatSec(), meter = game.song.meter || 4, pickup = game.song.pickup || 0;
+  stopBeat(); initAudio();
+  if (L.meteor) L.seq = makeMeteors();
+  game.grade = ''; fx.length = 0;
+  beatBus = ac.createGain(); beatBus.connect(master);
+  const now = performance.now() / 1000, t0 = now + delay + 4 * beat;
+  const at = t => ac.currentTime + Math.max(0, t - now);
+  let pos = 0;
+  const melody = [];
+  const notes = L.seq.map(([idx, beats, bomb]) => {
+    const n = { idx, bomb:!!bomb, t:t0 + pos * beat, hit:null };
+    melody.push({ at:pos, beats, midi:SCALE[idx].midi }); pos += beats; return n;
+  });
+  scheduleBacking(at, t0, beat, melody, pos, meter, pickup, L.meteor);
+  for (let i = 4; i > 0; i--) drum(at(t0 - i * beat), 'click', i === 4);
+  for (let b = 0; b < Math.ceil(pos); b++) {
+    drum(at(t0 + b * beat), 'kick', ((b - pickup) % meter + meter) % meter === 0);
+    drum(at(t0 + (b + .5) * beat), 'hat');
+  }
+  Object.assign(game, { run:{ notes, t0, beat, lives:5, bombs:0, perfect:0, good:0, miss:0, extra:0, over:false, pop:null }, score:0, combo:0, maxCombo:0, pos:0 });
+  $('hFeed').textContent = '預備…聽四拍後開始';
+  renderNotes();
+}
+function judge(kind, idx) {
+  const r = game.run;
+  r[kind]++;
+  let gain = 0;
+  if (kind === 'miss') { game.combo = 0; if (level().meteor) r.lives--; }
+  else {
+    game.combo++; game.maxCombo = Math.max(game.maxCombo, game.combo);
+    gain = ((kind === 'perfect' ? 300 : 150) + Math.min(game.combo, 30) * 10) * multiplier();
+    game.score += gain;
+    celebrate(strings[idx], kind);
+  }
+  r.pop = { idx, text:{ perfect:'Perfect!', good:'Good', miss:'Miss' }[kind] + (gain ? ` +${gain}` : ''), color:{ perfect:'#ffd45a', good:'#8fffd2', miss:'#ff7a8a' }[kind], at:performance.now() };
+  $('hFeed').textContent = `🔥 連擊 ${game.combo}　分數 ${game.score}`;
+  renderNotes();
+}
+function onBeat(s) {
+  const r = game.run;
+  if (!r || r.over) return;
+  const now = performance.now() / 1000 - lagNow();
+  if (now < r.t0 - GOOD) return;
+  const n = r.notes.find(n => !n.hit && n.idx === s.idx && Math.abs(n.t - now) <= GOOD);
+  if (!n) { r.extra++; game.combo = 0; return; }
+  if (n.bomb) {
+    n.hit = 'bomb'; r.bombs++; r.lives--; game.combo = 0; game.score = Math.max(0, game.score - 300);
+    r.pop = { idx:s.idx, text:'💥 -300', color:'#ff5a5a', at:performance.now() };
+    shake(18); burst({ ...s, color:[255,70,60] }, 60);
+    tone(ac.currentTime, 33, .5, .5, 'sawtooth', master);
+    $('hFeed').textContent = `炸彈！　分數 ${game.score}`; renderNotes(); return;
+  }
+  const early = n.t - now;
+  n.hit = Math.abs(early) <= PERFECT ? 'perfect' : 'good';
+  judge(n.hit, s.idx);
+}
+function updateRhythm() {
+  const r = game.run;
+  if (!r || r.over) return;
+  const now = performance.now() / 1000 - lagNow();
+  for (const n of r.notes) {
+    if (n.hit || now <= n.t + GOOD) continue;
+    if (n.bomb) { n.hit = 'dodged'; game.score += 50; }
+    else { n.hit = 'miss'; judge('miss', n.idx); }
+  }
+  const dead = level().meteor && r.lives <= 0;
+  if (!dead && (r.notes.some(n => !n.hit) || now < r.notes.at(-1).t + 1)) return;
+  r.over = true; stopBeat();
+  if (level().meteor) {
+    const stars = r.notes.filter(n => !n.bomb), caught = r.perfect + r.good;
+    game.result = `分數 ${game.score}　接到 ${caught}/${stars.length}　最高連擊 ${game.maxCombo}　${dead ? '愛心用完了' : '全程生存！'}`;
+    const reward = window.AirApp?.arcade({ score:game.score, combo:game.maxCombo });
+    if (reward) game.result += `\n${reward}`;
+    pass(); $('hFeed').textContent = dead ? '挑戰結束' : '🏁 撐到最後了！';
+    return;
+  }
+  const total = r.notes.length;
+  const rate = Math.max(0, (r.perfect + r.good * .6 - r.extra * .2) / total);
+  const stars = rate >= .85 ? 3 : rate >= .65 ? 2 : rate >= .4 ? 1 : 0;
+  const summary = `Perfect ${r.perfect}　Good ${r.good}　Miss ${r.miss}　多撥 ${r.extra}`;
+  if (!stars) { $('hText').textContent = summary; $('hFeed').textContent = '差一點！按 R 再來一次，或按 T 調慢速度'; return; }
+  game.grade = rate >= .95 && !r.extra ? 'S' : rate >= .85 ? 'A' : rate >= .65 ? 'B' : 'C';
+  game.result = `${'⭐'.repeat(stars)}　評級 ${game.grade}　分數 ${game.score}　最高連擊 ${game.maxCombo}\n${summary}`;
+  const reward = window.AirApp?.finish({ song:game.song, stars, score:game.score, combo:game.maxCombo });
+  if (reward) game.result += `\n${reward}`;
+  pass();
+}
+function drawRhythm() {
+  const r = game.run;
+  if (!r) return;
+  const now = performance.now() / 1000, lead = Math.max(1.8, r.beat * 3), drop = H * .34;
+  ctx.textAlign = 'center';
+  for (let i = r.notes.length - 1; i >= 0; i--) {
+    const n = r.notes[i], left = n.t - now;
+    if (n.hit || left > lead || left < -GOOD - lagNow()) continue;
+    const s = strings[n.idx], x = stringX(n.idx), k = 1 - left / lead, y = s.a.y - drop * (1 - k);
+    ctx.beginPath(); ctx.arc(x, y, 17 * S, 0, 7);
+    if (n.bomb) {
+      ctx.fillStyle = '#d3212c'; ctx.fill(); ctx.strokeStyle = '#ffb0a0'; ctx.lineWidth = 3 * S; ctx.stroke();
+      ctx.font = `${Math.round(30 * S)}px sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText('💣', x, y + 11 * S);
+      continue;
+    }
+    ctx.fillStyle = rgba(s.color, .35 + .6 * Math.min(1, k)); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * S; ctx.stroke();
+    if (left < .6 && left > 0) { ctx.beginPath(); ctx.arc(x, s.a.y, (18 + left * 90) * S, 0, 7); ctx.strokeStyle = rgba(s.color, 1 - left); ctx.lineWidth = 2; ctx.stroke(); }
+  }
+  const count = Math.ceil((r.t0 - now) / r.beat);
+  if (count >= 1 && count <= 4) { ctx.font = `bold ${Math.round(110 * S)}px sans-serif`; ctx.fillStyle = '#ffd45a'; ctx.fillText(count, W / 2, H * .42); }
+  const p = r.pop, age = p ? (performance.now() - p.at) / 600 : 1;
+  if (age < 1) { ctx.globalAlpha = 1 - age; ctx.font = `bold ${Math.round(34 * S)}px sans-serif`; ctx.fillStyle = p.color; ctx.fillText(p.text, stringX(p.idx), strings[p.idx].a.y - (70 + age * 40) * S); ctx.globalAlpha = 1; }
+}
+
+/* ---------------- 繪圖 ---------------- */
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function stringPath(s, amp, phase, offset) {
+  const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const u = i / 48;
+    // 撥弦點的三角波形 + 駐波泛音
+    const tri = u < s.pluckU ? u / s.pluckU : (1 - u) / (1 - s.pluckU);
+    const w = amp * (tri * .7 * Math.cos(phase) + Math.sin(3 * Math.PI * u) * .3 * Math.sin(phase * 1.7))
+      + offset * Math.sin(Math.PI * u)
+      + (amp > 1 ? Math.sin(u * 55 + phase * 3) * amp * .08 * Math.sin(Math.PI * u) : 0);
+    const x = s.a.x + dx * u + nx * w, y = s.a.y + dy * u + ny * w;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+}
+function drawString(s, t) {
+  const len = dist(s.a, s.b), amp = s.energy * s.energy * 22 * S, phase = t * 43 + s.seed;
+  for (let k = -2; k <= 2; k++) {              // 殘影絲線
+    if (!k) continue;
+    stringPath(s, amp * .5, phase - k * .9, k * (4 + s.energy * 12) * S + Math.sin(t * 1.3 + s.seed + k) * 2);
+    ctx.strokeStyle = rgba(s.color, .13 + s.energy * .15); ctx.lineWidth = 1; ctx.stroke();
+  }
+  stringPath(s, amp, phase, 0);
+  for (const [w, a] of [[18, .05], [9, .13], [4.5, .5]]) { ctx.strokeStyle = rgba(s.color, a + s.energy * a * .6); ctx.lineWidth = w * S; ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.7 * S; ctx.stroke();
+
+  const dx = (s.b.x - s.a.x) / (len || 1), dy = (s.b.y - s.a.y) / (len || 1);
+  ctx.lineWidth = 1.2; ctx.strokeStyle = rgba(s.color, .5); ctx.beginPath();   // 琴格刻度
+  for (let d = 55 * S, i = 0; d < len - 30 * S; d += 55 * S, i++) {
+    const x = s.a.x + dx * d, y = s.a.y + dy * d, l = (i % 3 ? 4 : 8) * S;
+    ctx.moveTo(x, y); ctx.lineTo(x + dy * l, y - dx * l);
+  }
+  ctx.stroke();
+
+  for (const p of [s.a, s.b]) {                // 端點弦釘
+    const bar = 24 * S;
+    ctx.beginPath(); ctx.moveTo(p.x - dy * bar, p.y + dx * bar); ctx.lineTo(p.x + dy * bar, p.y - dx * bar);
+    ctx.strokeStyle = rgba(s.color, .45); ctx.lineWidth = 6 * S; ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6 * S; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 7 * S, 0, 7);
+    ctx.strokeStyle = rgba(s.color, .55); ctx.lineWidth = 6 * S; ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * S; ctx.stroke();
+  }
+  if (s.holdA || s.holdB) {
+    ctx.fillStyle = '#fff'; ctx.font = `${Math.round(18 * S)}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText(noteName(midiOf(s)), (s.a.x + s.b.x) / 2, (s.a.y + s.b.y) / 2 - 18 * S);
+  }
+}
+function drawHand(h) {
+  const p = h.pts;
+  ctx.strokeStyle = '#10b81c'; ctx.lineWidth = 6 * S; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const [i, j] of BONES) { ctx.moveTo(p[i].x, p[i].y); ctx.lineTo(p[j].x, p[j].y); }
+  ctx.stroke();
+  p.forEach((q, i) => {
+    ctx.beginPath(); ctx.arc(q.x, q.y, 8 * S, 0, 7); ctx.fillStyle = '#c20d12'; ctx.fill();
+    if (i === 4 || i === 8) { ctx.beginPath(); ctx.arc(q.x, q.y, 11 * S, 0, 7); ctx.strokeStyle = h.pinch ? '#ffd45a' : '#fff'; ctx.lineWidth = 2.5 * S; ctx.stroke(); }
+  });
+}
+
+let prevT = performance.now(), running = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - prevT) / 1000), t = now / 1000; prevT = now;
+  try { detect(now); } catch (err) { console.error(err); }
+  updateGame(now);
+  applyShake(now);
+  ctx.globalCompositeOperation = 'source-over';
+  if (video && video.videoWidth) {
+    const r = videoRect();
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, W - r.x - r.w, r.y, r.w, r.h); ctx.restore();
+    ctx.fillStyle = 'rgba(8,4,14,.22)'; ctx.fillRect(0, 0, W, H);
+  } else {
+    const g = ctx.createRadialGradient(W / 2, H * .4, 0, W / 2, H / 2, Math.max(W, H) * .7);
+    g.addColorStop(0, '#241a33'); g.addColorStop(1, '#07050c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  if (showSkeleton) for (const h of hands) drawHand(h);
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of strings) {
+    s.energy *= Math.exp(-1.5 * dt);
+    if (Math.random() < dt * (1.5 + s.energy * 40)) spawnSpark(s, Math.random(), .12 + s.energy * .5);
+    ctx.globalAlpha = game && s.midi && s.idx !== targetIndex() ? .6 : 1;
+    drawString(s, t);
+    ctx.globalAlpha = 1;
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.life -= p.decay * dt;
+    if (p.life <= 0) { sparks.splice(i, 1); continue; }
+    p.vx *= Math.exp(-1.8 * dt); p.vy = p.vy * Math.exp(-1.8 * dt) + 130 * S * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * .035, p.y - p.vy * .035 - 2);
+    ctx.strokeStyle = rgba(p.color, p.life * .7); ctx.lineWidth = 3.5 * S; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,250,230,${p.life})`; ctx.lineWidth = 1.4 * S; ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  if (game) drawGame(t);
+
+  if (window.Air?.watermark) {
+    ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffffffcc';
+    ctx.fillText('空中弦琴 Air Strings · 免費版', W - 20, 34);
+  }
+  // 雙手握拳全部清除
+  const fists = hands.filter(h => h.fist).length;
+  clearHold = !game && fists === 2 && strings.length ? clearHold + dt : 0;
+  if (clearHold > 0) {
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 46 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, clearHold / 1.2));
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 7 * S; ctx.stroke();
+    if (clearHold >= 1.2) { clearAll(); clearHold = 0; }
+  }
+  if (running) $('info').textContent = game ? (video ? `偵測到 ${hands.length} 隻手` : '滑鼠往下滑過弦，或按數字鍵 1–8')
+    : `弦 ${strings.length}/${MAX_STRINGS}` + (video ? `　手 ${hands.length}` : '　滑鼠模式：拖曳畫弦，滑過撥弦');
+}
+requestAnimationFrame(frame);
+GestureUI.config({ audio:() => ac });
+
+/* ---------------- 介面 ---------------- */
+function enter() { running = true; $('start').style.display = 'none'; $('bar').style.display = 'flex'; }
+const label = () => $('bScale').textContent = (quantize ? '音階：五聲 (S)' : '音階：連續 (S)');
+label();
+function adjustLag(d) { lag = Math.max(0, Math.min(.3, lag + d)); if (game) $('hFeed').textContent = `延遲補償 ${Math.round(lag * 1000)} 毫秒`; }
+const actions = {
+  s:() => { quantize = !quantize; label(); },
+  h:() => showSkeleton = !showSkeleton,
+  z:() => { if (game) return; const s = strings.at(-1); if (s) { for (const h of [...hands, mouse]) if (h.grab?.s === s) h.grab = null; remove(s); } },
+  c:() => { if (!game) clearAll(); },
+  g:() => { if (running) window.AirApp?.openHub(); },
+  r:() => startDemo(),
+  t:() => { speed = (speed + 1) % SPEEDS.length; $('bSpeed').textContent = `速度：${SPEEDS[speed][0]} (T)`; if (game && level().type === 'rhythm' && !game.nextAt) startRhythm(.6); },
+  '[':() => adjustLag(-.02),
+  ']':() => adjustLag(.02),
+  n:() => { if (game) setLevel(level().type === 'done' ? 0 : game.level + 1); },
+  f:() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+};
+for (const [id, k] of [['bGame','g'], ['bDemo','r'], ['bNext','n'], ['bSpeed','t'], ['bScale','s'], ['bSkel','h'], ['bUndo','z'], ['bClear','c'], ['bFull','f']])
+  $(id).onclick = e => { actions[k](); e.currentTarget.blur(); };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.repeat || window.AirApp?.blocked()) return;
+  if (game && /^[1-8]$/.test(e.key)) { const s = strings[e.key - 1]; if (s) pluck(s, .5, 900 * S); return; }
+  actions[e.key.toLowerCase()]?.();
+});
+$('goGame').onclick = async e => {
+  const b = e.currentTarget; b.disabled = true; initAudio();
+  await startCamera(); b.disabled = false;
+  if (running) window.AirApp?.openHub();
+};
+$('bGame').textContent = '🎵 歌曲大廳 (G)';
+window.Air = {
+  startSong, exitGame, canvas,
+  isRunning:() => running,
+  enterWithoutCamera() { initAudio(); enter(); },
+  audioStream() { initAudio(); const d = ac.createMediaStreamDestination(); master.connect(d); return d; },
+  releaseStream(d) { master.disconnect(d); },
+  watermark:false,
+};
+for (const id of ['bDemo', 'bNext', 'bSpeed']) $(id).style.display = 'none';
+$('bSpeed').textContent = `速度：${SPEEDS[speed][0]} (T)`;
+$('goCam').onclick = async e => { const b = e.currentTarget; b.disabled = true; initAudio(); await startCamera(); b.disabled = false; };
+$('goMouse').onclick = () => { initAudio(); enter(); };
+</script>
+<script defer src="config.js"></script>
+<script defer src="backend.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>

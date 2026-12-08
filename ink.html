@@ -1,0 +1,1252 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>水墨弦琴</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#efe7d6; color:#2a2520;
+    font-family:"DFKai-SB", "BiauKai", "KaiTi", "Noto Serif TC", serif; }
+  [hidden] { display:none !important; }
+  canvas#c { display:block; width:100vw; height:100vh; touch-action:none; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#efe7d6ee; }
+  .card { width:min(540px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; text-align:center; }
+  h1 { font-size:46px; letter-spacing:.3em; margin:0 0 14px; font-weight:400; }
+  ul { text-align:left; line-height:2; font-size:17px; padding-left:22px; }
+  button, a.btn { font:inherit; font-size:15px; color:#2a2520; background:#f7f1e4cc; border:1.5px solid #2a252088;
+    border-radius:4px; padding:7px 14px; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { background:#fff; }
+  button.on { background:#2a2520; color:#f7f1e4; }
+  #msg { min-height:1.5em; color:#a5281e; white-space:pre-line; }
+  #bar { position:fixed; left:12px; right:12px; bottom:12px; display:none; flex-wrap:wrap; gap:8px; align-items:center; }
+  #info { margin-left:auto; font-size:14px; }
+  #tools { position:fixed; left:12px; right:12px; top:10px; display:none; flex-wrap:wrap; gap:6px; align-items:center; }
+  #tools button { padding:5px 11px; }
+  #tools .sw { width:30px; height:30px; padding:0; border-radius:50%; border:2px solid #f7f1e4; box-shadow:0 0 0 1px #2a252066; }
+  #tools .sw.on { box-shadow:0 0 0 3px #a8261c; }
+  #tools label { display:flex; align-items:center; gap:6px; background:#f7f1e4cc; border:1.5px solid #2a252088; border-radius:4px; padding:3px 10px; font-size:15px; }
+  #tools input { width:120px; accent-color:#2a2520; }
+  #dot { display:inline-block; width:34px; text-align:center; font-size:13px; }
+  .sep { width:1px; height:26px; background:#2a252044; margin:0 3px; }
+  #syl { position:fixed; right:12px; width:min(470px, calc(100vw - 24px)); overflow:auto; box-sizing:border-box; padding:10px 14px 12px; background:#f7f1e4f4;
+    border:1.5px solid #2a252088; border-radius:4px; font-size:15px; line-height:1.6; z-index:5; box-shadow:0 4px 18px #2a252030; }
+  #syl .sylHead { display:flex; justify-content:space-between; align-items:center; font-size:19px; margin-bottom:6px; }
+  #syl .sylTabs { display:flex; gap:6px; margin-bottom:4px; }
+  #syl h3 { margin:10px 0 2px; font-size:15px; font-weight:400; letter-spacing:.2em; color:#a5281e; border-bottom:1px solid #2a252033; }
+  #syl .sylRow { margin:6px 0; }
+  #syl .sylRow b { color:#a8261c; white-space:nowrap; }
+  #syl .how { font-size:14px; color:#4a4038; padding-left:1em; }
+  #syl .sylSrc { font-size:12.5px; color:#5a5048; margin:10px 0 0; line-height:1.5; }
+  .brief { display:none; }
+  #bLesson { display:none; position:fixed; z-index:4; padding:0; font-size:13px; }
+  @media (max-width: 1100px) {
+    h1 { font-size:32px; letter-spacing:.2em; margin:0 0 8px; }
+    ul { font-size:15px; line-height:1.7; padding-left:18px; }
+    button, a.btn { font-size:13px; padding:5px 8px; }
+    .long { display:none; } .brief { display:inline; }
+    #bar { left:6px; right:6px; bottom:max(6px, env(safe-area-inset-bottom, 0px)); gap:4px; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
+      background:#efe7d6f2; border-radius:4px; padding:4px; }
+    #tools { left:6px; right:6px; top:max(4px, env(safe-area-inset-top, 0px)); gap:4px; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
+      background:#efe7d6f2; border-radius:4px; padding:3px 4px; }
+    #tools button, #tools label, #tools .sw, #tools .sep, #bar > button, #bar > a, #bar > span { flex-shrink:0; }
+    #tools button { padding:4px 8px; }
+    #tools .sw { width:24px; height:24px; }
+    #tools input { width:72px; }
+    #tools label { padding:2px 6px; font-size:13px; }
+    #info { font-size:12px; margin-left:8px; }
+    #bar > button, #bar > a, #bar > span { order:10; } #bar > #bPlay { order:1; } #bar > #bExample { order:2; } #bar > #bSyl { order:3; } #bar > #bRemove { order:4; } #bar > #bPace { order:5; } #bar > #info { order:20; }
+    #syl { left:8px; right:8px; width:auto; top:max(8px, env(safe-area-inset-top, 0px)) !important; bottom:max(8px, env(safe-area-inset-bottom, 0px)); max-height:none !important; z-index:8; background:#f7f1e4; }
+    #bLesson { display:block; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="start"><div class="card">
+  <h1>水墨弦琴</h1>
+  <ul>
+    <li><b>運筆</b>：拇指與食指捏合即落筆，移動作畫，放開提筆。慢則墨濃筆粗，快則飛白。</li>
+    <li><b>工具</b>：毛筆、勾線、皴筆（雨點皴）、點葉、松針、排筆、渲染、潑墨、梅花、竹葉、印章、擦筆，可調粗細、暈染與顏色，紙可換古絹。毛筆原地捏一下會開一朵梅花。</li>
+    <li><b>撥墨成音</b>：食指掃過墨跡即發出琴音，位置越高音越高。</li>
+    <li><b>聽畫</b>：按「聽畫」，讓整幅畫由左至右奏成一曲。按「山水範例」可展開一幅會奏出《茉莉花》開頭、並有五聲和聲的山水。</li>
+    <li><b>洗紙</b>：雙手握拳停 1.2 秒。完成後可蓋印存成圖片。</li>
+    <li><b>手勢選單</b>：攝影機開啟後，食指停在按鈕上約 1 秒，或對著按鈕捏合即可點選；右側「手勢選單」有放大版按鈕，也能換樂器。</li>
+  </ul>
+  <p><button id="goImage">🖼 匯入圖片聽畫</button> <button id="goExample">🏞 山水範例《茉莉花》</button></p>
+  <p><button id="goCam">啟動攝影機</button> <button id="goMouse">只用滑鼠</button> <a class="btn" href="index.html">回空中弦琴</a> <a class="btn" href="pan.html">水墨手碟</a> <a class="btn" href="abstract.html">點線面交響</a></p>
+  <p style="font-size:14px">也可以把圖片直接拖進視窗。圖片只在你的電腦上處理，不會上傳。</p>
+  <div id="msg"></div>
+</div></div>
+<div id="syl" hidden></div>
+<button id="bLesson" hidden type="button">展開</button>
+<div id="tools"></div>
+<div id="bar">  <button id="bImage">🖼 <span class="long">匯入圖片 (O)</span><span class="brief">匯入</span></button>
+  <button id="bExample">🏞 <span class="long">山水範例 (Y)</span><span class="brief">山水範例</span></button>
+  <button id="bSyl" hidden>📖 <span class="long">課綱對應</span><span class="brief">課綱</span></button>
+  <button id="bRemove" hidden><span class="long">移除圖片</span><span class="brief">移除</span></button>
+  <input id="file" type="file" accept="image/*" hidden>
+  <button id="bPlay">♪ 聽畫 (P)</button>
+  <button id="bPace">速度：中</button>
+  <button id="bPaper">紙：宣紙 (G)</button>
+  <button id="bTone">音色：散泛相和 (H)</button>
+  <button id="bUndo"><span class="long">收一筆 (Z)</span><span class="brief">收一筆</span></button>
+  <button id="bClear"><span class="long">洗紙 (C)</span><span class="brief">洗紙</span></button>
+  <button id="bCam"><span class="long">鏡中影 (V)</span><span class="brief">鏡中影</span></button>
+  <button id="bSave"><span class="long">蓋印存圖</span><span class="brief">存圖</span></button>
+  <a class="btn" href="index.html">空中弦琴</a>
+  <a class="btn" href="pan.html">水墨手碟</a>
+  <a class="btn" href="abstract.html">點線面交響</a>
+  <span id="info"></span>
+</div>
+
+<script src="gesture.js"></script>
+<script type="module">
+const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const paper = document.createElement('canvas'), ink = document.createElement('canvas');
+const pctx = paper.getContext('2d');
+let ictx = ink.getContext('2d');             // 山水範例會暫時改畫到另一張畫布
+const INKS = [{ name:'濃墨', rgb:'22,18,16', alpha:1 }, { name:'淡墨', rgb:'60,58,60', alpha:.45 }, { name:'石青', rgb:'28,86,110', alpha:.75 },
+  { name:'赭石', rgb:'140,74,36', alpha:.75 }, { name:'朱砂', rgb:'176,40,30', alpha:.85 }, { name:'花綠', rgb:'66,112,62', alpha:.75 }];
+const TOOLS = [['brush','毛筆','b'], ['line','勾線','l'], ['cun','皴筆','u'], ['dots','點葉','d'], ['needle','松針','t'], ['flat','排筆','f'], ['wash','渲染','w'], ['splash','潑墨','s'], ['plum','梅花','m'], ['bamboo','竹葉','k'], ['seal','印章','n'], ['erase','擦筆','e']];
+let tool = 'brush', size = 1;
+const NARROW = 1100, LESSON_STRIP = 86;
+const narrow = () => innerWidth <= NARROW;
+let lessonOpen = false;
+const query = new URLSearchParams(location.search);
+const history = [];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let W = 0, H = 0, S = 1, current = 0, showCam = true, running = false, scan = null, clearHold = 0, washing = 0;
+const strokes = [], ripples = [], drops = [], hands = [];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------- 紙與絹 ---------- */
+const PAPERS = ['宣紙', '古絹'];
+let paperKind = 0;
+// 平滑雜訊：一維用於筆鋒抖動，二維用於紙紋與墨色顆粒
+const hash = (x, y = 0) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const ease = t => t * t * (3 - 2 * t);
+function noise1(x, seed) { const i = Math.floor(x), f = ease(x - i); return hash(i, seed) * (1 - f) + hash(i + 1, seed) * f; }
+function noise2(x, y, period, seed) {
+  const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j), at = (a, b) => hash((a % period + period) % period + seed * 131, (b % period + period) % period);
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+const fbm = (x, y, period, seed) => noise2(x, y, period, seed) * .55 + noise2(x * 2, y * 2, period * 2, seed + 1) * .3 + noise2(x * 4, y * 4, period * 4, seed + 2) * .15;
+function tile(size, shade) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'), img = x.createImageData(size, size);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) img.data.set(shade(i / size, j / size, i, j), (j * size + i) * 4);
+  x.putImageData(img, 0, 0); return c;
+}
+function makePaper() {
+  const r = rng(7), silk = paperKind === 1;
+  pctx.fillStyle = silk ? '#d6c197' : '#f2ebdc'; pctx.fillRect(0, 0, W, H);
+  // 深淺不勻的紙色
+  const mottle = tile(256, (u, v) => { const n = fbm(u * 6, v * 6, 6, 11); return n > .5 ? [255, 250, 232, (n - .5) * (silk ? 120 : 90)] : [112, 82, 44, (.5 - n) * (silk ? 130 : 75)]; });
+  pctx.imageSmoothingQuality = 'high'; pctx.drawImage(mottle, 0, 0, Math.max(W, H), Math.max(W, H));
+  if (silk) {                                                  // 絹的經緯
+    for (let y = 0; y < H; y += 1.6) { pctx.fillStyle = `rgba(88,62,30,${.035 + r() * .075})`; pctx.fillRect(0, y, W, .55); }
+    for (let x = 0; x < W; x += 1.8) { pctx.fillStyle = r() < .5 ? `rgba(255,244,214,${r() * .09})` : `rgba(92,66,32,${r() * .075})`; pctx.fillRect(x, 0, .6, H); }
+    for (let i = 0; i < W * H / 5200; i++) { const x = r() * W, y = r() * H; pctx.fillStyle = `rgba(84,56,26,${.06 + r() * .16})`; pctx.fillRect(x, y, .6 + r() * 1.8, .5 + r() * .9); }
+    pctx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {                             // 舊裂痕
+      let x = r() * W; const y = r() * H; pctx.strokeStyle = `rgba(72,48,22,${.05 + r() * .06})`; pctx.lineWidth = .5; pctx.beginPath(); pctx.moveTo(x, y);
+      for (let k = 1; k < 9; k++) pctx.lineTo(x += 5 + r() * 9, y + (r() - .5) * 3);
+      pctx.stroke();
+    }
+  } else for (let i = 0; i < W * H / 260; i++) {               // 紙纖維
+    const x = r() * W, y = r() * H, a = r() * Math.PI, l = 2 + r() * 14;
+    pctx.strokeStyle = r() < .5 ? `rgba(150,125,90,${.04 + r() * .1})` : `rgba(255,255,250,${.15 + r() * .3})`;
+    pctx.lineWidth = .4 + r() * .5; pctx.beginPath(); pctx.moveTo(x, y); pctx.quadraticCurveTo(x + Math.cos(a + .5) * l * .5, y + Math.sin(a + .5) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); pctx.stroke();
+  }
+  const g = pctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+  g.addColorStop(0, 'rgba(110,80,40,0)'); g.addColorStop(1, `rgba(110,80,40,${silk ? .34 : .2})`);
+  pctx.fillStyle = g; pctx.fillRect(0, 0, W, H);
+}
+
+/* ---------- 筆墨 ---------- */
+const grains = new Map(), washes = new Map();
+// 帶紙紋顆粒的墨色
+function grain(rgb) {
+  if (grains.has(rgb)) return grains.get(rgb);
+  const c = rgb.split(',').map(Number);
+  const t = tile(256, (u, v, i, j) => { const a = .8 + (fbm(u * 32, v * 32, 32, 3) - .5) * .85 + (hash(i, j) - .5) * .34; return [c[0], c[1], c[2], Math.max(0, Math.min(1, a)) * 255]; });
+  const p = ictx.createPattern(t, 'repeat'); p.setTransform(new DOMMatrix().scale(.5)); grains.set(rgb, p); return p;
+}
+// 柔邊而帶水痕的淡墨
+function washSprite(rgb) {
+  if (washes.has(rgb)) return washes.get(rgb);
+  const c = rgb.split(',').map(Number);
+  const t = tile(128, (u, v) => { const d = Math.hypot(u - .5, v - .5) * 2 + (fbm(u * 7, v * 7, 7, 5) - .5) * .45; const a = d >= 1 ? 0 : Math.pow(1 - Math.max(0, d), 1.5); return [c[0], c[1], c[2], a * (.72 + fbm(u * 18, v * 18, 18, 9) * .5) * 255]; });
+  washes.set(rgb, t); return t;
+}
+function blot(x, y, radius, rgb, alpha) {
+  const g = ictx.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, `rgba(${rgb},${alpha})`); g.addColorStop(.65, `rgba(${rgb},${alpha * .7})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ictx.fillStyle = g; ictx.beginPath(); ictx.arc(x, y, radius, 0, 7); ictx.fill();
+}
+const along = (p, i) => p[i].d ?? (p[i].d = i ? along(p, i - 1) + dist(p[i - 1], p[i]) : 0);
+// 以二次曲線接合相鄰線段，回傳等距取樣點（位置、法線、筆寬、乾濕、行筆距離）
+function samples(s, i, tail) {
+  const p = s.points, a = p[i - 1], b = p[i], mid = (m, n) => ({ x:(m.x + n.x) / 2, y:(m.y + n.y) / 2, w:(m.w + n.w) / 2, dry:(m.dry + n.dry) / 2 });
+  const from = tail ? mid(a, b) : i > 1 ? mid(p[i - 2], a) : a, ctrl = tail ? mid(mid(a, b), b) : a, to = tail ? b : mid(a, b);
+  const d0 = tail ? (along(p, i - 1) + along(p, i)) / 2 : i > 1 ? (along(p, i - 2) + along(p, i - 1)) / 2 : 0;
+  const len = dist(from, ctrl) + dist(ctrl, to), n = Math.max(1, Math.ceil(len / 2.2)), list = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, m = 1 - t;
+    const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x, y = m * m * from.y + 2 * m * t * ctrl.y + t * t * to.y;
+    let tx = 2 * m * (ctrl.x - from.x) + 2 * t * (to.x - ctrl.x), ty = 2 * m * (ctrl.y - from.y) + 2 * t * (to.y - ctrl.y);
+    const norm = Math.hypot(tx, ty) || 1; tx /= norm; ty /= norm;
+    const d = d0 + len * t;
+    let w = from.w + (to.w - from.w) * t, dry = from.dry + (to.dry - from.dry) * t;
+    w *= Math.min(1, .38 + d / (w * 1.5 + 2) * .62);            // 起筆
+    if (tail) { w *= 1 - ease(t) * .72; dry = Math.min(1, dry + t * .35); }   // 收筆
+    list.push({ x, y, tx, ty, nx:-ty, ny:tx, w, dry, d });
+  }
+  return list;
+}
+function ribbon(s, list, alpha, rough) {
+  const c = INKS[s.ink];
+  const edge = (q, side) => { const k = side * q.w * .5 * (1 + (noise1(q.d / 4.5, s.seed + side * 7) - .5) * rough + (noise1(q.d / 17, s.seed + side * 13) - .5) * rough * .7); return [q.x + q.nx * k, q.y + q.ny * k]; };
+  ictx.beginPath();
+  list.forEach((q, k) => { const [x, y] = edge(q, 1); k ? ictx.lineTo(x, y) : ictx.moveTo(x, y); });
+  for (let k = list.length - 1; k >= 0; k--) ictx.lineTo(...edge(list[k], -1));
+  ictx.closePath(); ictx.globalAlpha = alpha; ictx.fillStyle = grain(c.rgb); ictx.fill(); ictx.globalAlpha = 1;
+}
+function paintBrush(s, list) {
+  const c = INKS[s.ink], head = list[0], dry = list.reduce((a, q) => a + q.dry, 0) / list.length;
+  ribbon(s, list, c.alpha * Math.max(.04, .6 - dry * .75), .42);
+  const count = Math.max(5, Math.min(28, Math.round(head.w * 1.5)));
+  ictx.lineCap = 'butt';
+  for (let k = 0; k < count; k++) {                            // 一根根筆毫；乾筆時沿行筆方向斷續成飛白
+    const lane = ((k + .5) / count - .5) * .98 + (hash(k, s.seed) - .5) / count, rim = Math.abs(lane) * 2;
+    ictx.strokeStyle = `rgba(${c.rgb},${c.alpha * (.1 + hash(k + 99, s.seed) * .34 + rim * rim * .16)})`;
+    ictx.lineWidth = Math.max(.35, head.w / count * (.4 + hash(k + 41, s.seed) * .85));
+    ictx.beginPath();
+    let pen = false;
+    for (const q of list) {
+      const gap = noise1(q.d / 13 + k * 5.7, s.seed + k) < q.dry * (.75 + rim * .45) - .06;
+      const x = q.x + q.nx * lane * q.w, y = q.y + q.ny * lane * q.w;
+      if (gap) pen = false; else if (pen) ictx.lineTo(x, y); else { ictx.moveTo(x, y); pen = true; }
+    }
+    ictx.stroke();
+  }
+}
+// 依行筆距離等距落點，使重畫結果與下筆時一致
+function every(list, step, fn) {
+  for (let k = 1; k < list.length; k++) {
+    const a = list[k - 1], b = list[k];
+    for (let n = Math.floor(a.d / step) + 1; n * step <= b.d; n++) { const t = (n * step - a.d) / (b.d - a.d || 1); fn(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.w + (b.w - a.w) * t, n, b); }
+  }
+}
+function paintWash(s, list) {
+  const c = INKS[s.ink], img = washSprite(c.rgb);
+  every(list, Math.max(2, list[0].w * .17), (x, y, w, n) => {
+    const r = rng(s.seed + n * 131), size = w * (2 + r() * .8);
+    ictx.save(); ictx.globalAlpha = Math.min(1, c.alpha * .072); ictx.translate(x + (r() - .5) * w * .34, y + (r() - .5) * w * .34); ictx.rotate(r() * 6.3); ictx.drawImage(img, -size / 2, -size / 2, size, size); ictx.restore();
+  });
+}
+function drop2(x, y, len, wide, tilt, rgb, alpha) {             // 上尖下圓的雨點
+  ictx.save(); ictx.translate(x, y); ictx.rotate(tilt); ictx.globalAlpha = alpha; ictx.fillStyle = grain(rgb);
+  ictx.beginPath(); ictx.moveTo(0, -len / 2); ictx.quadraticCurveTo(wide * .7, len * .1, wide * .4, len * .38); ictx.quadraticCurveTo(0, len * .62, -wide * .4, len * .38); ictx.quadraticCurveTo(-wide * .7, len * .1, 0, -len / 2); ictx.fill(); ictx.restore();
+}
+function paintCun(s, list) {                                    // 皴筆：雨點皴
+  const c = INKS[s.ink], k = S * (.62 + s.size * .38);
+  every(list, 2.1 * k, (x, y, w, n) => {
+    const r = rng(s.seed + n * 211);
+    const a = r() * 6.283, d = Math.pow(r(), .7) * w;
+    drop2(x + Math.cos(a) * d * .75, y + Math.sin(a) * d, (3.2 + r() * r() * 7.5) * k, (.9 + r() * 1.35) * k, -.06 + (r() - .5) * .34, c.rgb, Math.min(1, c.alpha * (.42 + r() * .58)));
+  });
+}
+function paintDots(s, list) {                                   // 點葉：胡椒點、聚點
+  const c = INKS[s.ink], k = S * (.6 + s.size * .4);
+  every(list, 1.9 * k, (x, y, w, n) => {
+    const r = rng(s.seed + n * 173);
+    for (let i = 0; i < 2; i++) { const a = r() * 6.283, d = Math.pow(r(), .75) * w; ictx.globalAlpha = Math.min(1, c.alpha * (.45 + r() * .55)); ictx.fillStyle = grain(c.rgb);
+      ictx.beginPath(); ictx.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * .8, (1 + r() * 1.5) * k, (.65 + r() * .85) * k, (r() - .5) * 1.3, 0, 7); ictx.fill(); }
+    ictx.globalAlpha = 1;
+  });
+}
+function paintNeedles(s, list) {                                // 松針：扇形細筆
+  const c = INKS[s.ink];
+  every(list, Math.max(3, list[0].w * .75), (x, y, w, n) => {
+    const r = rng(s.seed + n * 157), cx = x + (r() - .5) * w * .5, cy = y + (r() - .5) * w * .4;
+    ictx.lineCap = 'round';
+    for (let i = 0; i < 17; i++) {
+      const a = -Math.PI * 1.08 + i / 16 * Math.PI * 1.16 + (r() - .5) * .14, len = w * (.75 + r() * .5);
+      ictx.strokeStyle = `rgba(${c.rgb},${Math.min(1, c.alpha * (.5 + r() * .45))})`; ictx.lineWidth = Math.max(.38, w * .052);
+      ictx.beginPath(); ictx.moveTo(cx, cy); ictx.quadraticCurveTo(cx + Math.cos(a) * len * .55, cy + Math.sin(a) * len * .55 - len * .07, cx + Math.cos(a) * len, cy + Math.sin(a) * len); ictx.stroke();
+    }
+    blot(cx, cy, w * .22, c.rgb, c.alpha * .55);
+  });
+}
+// 畫出到 points[i] 為止的一段；同一個種子重畫結果一致
+function paintSegment(s, i, tail = false) {
+  const c = INKS[s.ink], list = samples(s, i, tail);
+  if (s.tool === 'brush') paintBrush(s, list);
+  else if (s.tool === 'line') ribbon(s, list, Math.min(1, c.alpha * .96), .3);
+  else if (s.tool === 'wash') paintWash(s, list);
+  else if (s.tool === 'cun') paintCun(s, list);
+  else if (s.tool === 'dots') paintDots(s, list);
+  else if (s.tool === 'needle') paintNeedles(s, list);
+  else if (s.tool === 'flat') {                                 // 扁筆：固定 45 度筆鋒，橫細直粗
+    ictx.lineCap = 'butt';
+    for (let k = 0; k < 24; k++) {
+      const o = k / 23 - .5;
+      ictx.strokeStyle = `rgba(${c.rgb},${c.alpha * (.18 + hash(k, s.seed) * .45)})`; ictx.lineWidth = Math.max(.6, list[0].w / 22);
+      ictx.beginPath(); list.forEach((q, n) => { const x = q.x + o * q.w * .72, y = q.y - o * q.w * .72; n ? ictx.lineTo(x, y) : ictx.moveTo(x, y); }); ictx.stroke();
+    }
+  } else if (s.tool === 'splash') {
+    const a = s.points[i - 1], b = s.points[i], r = rng(s.seed + i * 97), len = dist(a, b);
+    if (tail) return;
+    for (let k = 0, n = 1 + Math.floor(len / 6); k < n; k++) {
+      const u = r(), spread = r() * r() * b.w * 2.4, ang = r() * 6.3;
+      blot(a.x + (b.x - a.x) * u + Math.cos(ang) * spread, a.y + (b.y - a.y) * u + Math.sin(ang) * spread, .7 + r() * r() * b.w * .55, c.rgb, c.alpha * (.45 + r() * .5));
+    }
+  }
+}
+function paintTail(s) { if (s.points.length > 1) paintSegment(s, s.points.length - 1, true); }
+function paintPlum(s) {
+  const p = s.points[0], r = rng(s.seed), R = 13 * S * s.size * (.85 + r() * .4), turn = r() * 6.3;
+  for (let k = 0; k < 5; k++) {
+    const a = turn + k * Math.PI * .4;
+    blot(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, R * (.85 + r() * .2), '172,34,38', .8);
+  }
+  for (let k = 0; k < 7; k++) {
+    const a = r() * 6.3, d = R * (.5 + r() * .5);
+    ictx.strokeStyle = 'rgba(40,20,10,.8)'; ictx.lineWidth = Math.max(.7, s.size); ictx.beginPath(); ictx.moveTo(p.x, p.y); ictx.lineTo(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); ictx.stroke();
+    blot(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 2.4 * S * s.size, '230,180,40', 1);
+  }
+}
+function leafPath(c, a, b, width) {                         // 竹葉：起筆窄、中段寬、收尖
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len * width, ny = dx / len * width;
+  c.beginPath(); c.moveTo(a.x, a.y);
+  c.bezierCurveTo(a.x + dx * .25 + nx, a.y + dy * .25 + ny, a.x + dx * .55 + nx * .8, a.y + dy * .55 + ny * .8, b.x, b.y);
+  c.bezierCurveTo(a.x + dx * .55 - nx * .5, a.y + dy * .55 - ny * .5, a.x + dx * .22 - nx * .7, a.y + dy * .22 - ny * .7, a.x, a.y);
+}
+const leafWidth = s => Math.min(dist(s.points[0], s.points.at(-1)) * .2, 24 * S * s.size);
+function paintLeaf(s) {
+  const a = s.points[0], b = s.points.at(-1), c = INKS[s.ink], w = leafWidth(s);
+  ictx.fillStyle = grain(c.rgb); ictx.globalAlpha = Math.min(1, c.alpha * .95); leafPath(ictx, a, b, w); ictx.fill(); ictx.globalAlpha = 1;
+  ictx.strokeStyle = 'rgba(244,234,216,.28)'; ictx.lineWidth = Math.min(1, w * .15); ictx.beginPath(); ictx.moveTo(a.x, a.y); ictx.lineTo(b.x, b.y); ictx.stroke();
+}
+function paintStroke(s) {
+  if (s.stamp === 'plum') return paintPlum(s);
+  if (s.stamp === 'seal') { const p = s.points[0], d = 54 * S * s.size; return drawSeal(ictx, p.x - d / 2, p.y - d / 2, d); }
+  if (s.tool === 'bamboo') return paintLeaf(s);
+  for (let i = 1; i < s.points.length; i++) paintSegment(s, i);
+  if (s.done || s.finished) paintTail(s);
+}
+function repaint() {
+  ictx.clearRect(0, 0, W, H);
+  for (const s of strokes) { paintStroke(s); for (let k = 0; k < s.step; k++) bleedStep(s, k); }
+}
+
+/* ---------- 墨色暈染 ---------- */
+const STEPS = 20;                     // 提筆後分 20 步向外滲開
+const BLEEDS = { brush:.85, wash:1, splash:.8, flat:.7, bamboo:.45, plum:.65, line:0, cun:0, dots:.2, needle:0, seal:0 };
+let wetness = 1;
+const sprites = new Map();
+// 邊緣帶毛絲的不規則墨暈
+function sprite(rgb) {
+  if (sprites.has(rgb)) return sprites.get(rgb);
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const x = c.getContext('2d'), r = rng(rgb.length * 977 + 5);
+  const soft = (px, py, radius, a) => {
+    const g = x.createRadialGradient(px, py, 0, px, py, radius);
+    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.7, `rgba(${rgb},${a * .55})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, radius, 0, 7); x.fill();
+  };
+  soft(80, 80, 52, .6);
+  for (let i = 0; i < 170; i++) { const a = r() * 6.283, d = 28 + r() * 40; soft(80 + Math.cos(a) * d, 80 + Math.sin(a) * d, 2 + r() * r() * 12, .12 + r() * .3); }
+  x.strokeStyle = `rgba(${rgb},.16)`;
+  for (let i = 0; i < 90; i++) {
+    const a = r() * 6.283, d = 36 + r() * 24, e = d + 6 + r() * 16, bend = (r() - .5) * .35;
+    x.lineWidth = .5 + r(); x.beginPath(); x.moveTo(80 + Math.cos(a) * d, 80 + Math.sin(a) * d); x.lineTo(80 + Math.cos(a + bend) * e, 80 + Math.sin(a + bend) * e); x.stroke();
+  }
+  sprites.set(rgb, c); return c;
+}
+function bloom(c, rgb, x, y, size, turn, alpha) {
+  c.save(); c.globalAlpha = alpha; c.translate(x, y); c.rotate(turn); c.drawImage(sprite(rgb), -size / 2, -size / 2, size, size); c.restore();
+}
+// 沿筆跡取樣：回傳可暈開的位置與當地筆寬
+function seeds(s) {
+  if (s.stamp) return [{ x:s.points[0].x, y:s.points[0].y, w:26 * S * s.size }];
+  const list = [];
+  for (let i = 1; i < s.points.length; i++) {
+    const a = s.points[i - 1], b = s.points[i], w = s.tool === 'bamboo' ? leafWidth(s) : b.w;
+    const n = Math.max(1, Math.round(dist(a, b) / Math.max(9, w * .55)));
+    for (let k = 0; k < n; k++) list.push({ x:a.x + (b.x - a.x) * k / n, y:a.y + (b.y - a.y) * k / n, w });
+  }
+  const skip = Math.max(1, Math.ceil(list.length / 70));
+  return list.filter((_, i) => i % skip === 0);
+}
+function bleedStep(s, k) {
+  const strength = (BLEEDS[s.stamp || s.tool] || 0) * s.wet;
+  if (!strength) return;
+  const t = (k + 1) / STEPS, rgb = rgbOf(s), ink = s.stamp ? .85 : INKS[s.ink].alpha;
+  const spot = rng(s.seed + 31), r = rng(s.seed + 5003 + k * 131);
+  for (const p of s.spots ||= seeds(s)) {
+    const pool = spot();                                     // 有些地方吸水多、暈得遠
+    if (r() > .55) continue;
+    const w = Math.max(p.w, 13 * S * s.size), grow = w * (1.7 + t * (2 + pool * pool * 5.5) * strength);
+    bloom(ictx, rgb, p.x + (r() - .5) * w * t, p.y + (r() - .5) * w * t + t * w * .2, grow, r() * 6.28, .05 * ink * Math.min(1.5, strength) * (1.2 - t * .6));
+  }
+}
+let bleedClock = 0;
+function updateBleed(dt) {
+  bleedClock += dt;
+  if (bleedClock < .13 || washing > 0) return;
+  bleedClock = 0;
+  for (const s of strokes) if (s.done && s.step < STEPS) bleedStep(s, s.step++);
+}
+const clouds = [];                                           // 撥弦時在水中化開的墨
+
+const BASE = { brush:20, line:3.2, cun:13, dots:12, needle:11, flat:34, wash:42, splash:24, bamboo:20, plum:20, seal:20 };
+const rgbOf = s => s.stamp ? '172,34,38' : INKS[s.ink].rgb;
+const reach = s => (s.stamp === 'seal' ? 32 : 24) * S * s.size;
+function newStroke(p, stamp = null) {
+  const s = { tool, size, stamp, ink:current, seed:Math.random() * 1e9 | 0, points:[{ x:p.x, y:p.y, w:BASE[tool] * S * size, dry:0 }], length:0, born:performance.now(), t:performance.now(), shake:0, last:0, done:false, wet:wetness, step:0, spots:null };
+  strokes.push(s); history.push({ add:s });
+  return s;
+}
+function stampAt(p, kind) { const s = newStroke(p, kind); s.done = true; paintStroke(s); play(p, .5); ripple(p, rgbOf(s)); }
+function eraseAt(p) {
+  const radius = 16 * S * size;
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    const s = strokes[i];
+    const near = s.stamp ? dist(p, s.points[0]) < radius + reach(s) : s.points.some((q, k) => {
+      const a = s.points[Math.max(0, k - 1)], dx = q.x - a.x, dy = q.y - a.y;
+      const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(a.x + dx * u - p.x, a.y + dy * u - p.y) < radius + q.w * .4;
+    });
+    if (!near) continue;
+    strokes.splice(i, 1); history.push({ remove:s, at:i }); repaint();
+  }
+}
+function penDown(owner, p) {
+  if (tool === 'erase') { owner.pen = { eraser:true }; return eraseAt(p); }
+  if (tool === 'plum' || tool === 'seal') { stampAt(p, tool); owner.pen = { stamping:tool, last:{ x:p.x, y:p.y } }; return; }
+  owner.pen = newStroke(p);
+}
+function penMove(owner, p) {
+  const s = owner.pen;
+  if (!s) return;
+  if (s.eraser) return eraseAt(p);
+  if (s.stamping) {                                          // 梅花可拖曳連續點花；印章只蓋一次
+    if (s.stamping === 'plum' && dist(s.last, p) > 52 * S * size) { stampAt(p, 'plum'); s.last = { x:p.x, y:p.y }; }
+    return;
+  }
+  const prev = s.points.at(-1), d = dist(prev, p);
+  if (d < Math.max(.8, Math.min(3, s.points[0].w * .8))) return;
+  if (s.tool === 'bamboo') {                                 // 只記起點與終點，提筆時成葉
+    s.points[1] = { x:p.x, y:p.y, w:prev.w, dry:0 }; s.length = dist(s.points[0], p); return;
+  }
+  const now = performance.now(), speed = d / Math.max(16, now - s.t) * 1000 / S;
+  s.t = now;
+  let target = BASE[s.tool] * S * s.size, dry = 0;
+  if (s.tool === 'brush') {
+    target = Math.max(5, Math.min(34, 34 - speed * .022)) * S * s.size;
+    dry = Math.max(0, Math.min(1, (speed - 700) / 900));
+  }
+  s.points.push({ x:p.x, y:p.y, w:prev.w + (target - prev.w) * .35, dry:prev.dry + (dry - prev.dry) * .5 });
+  s.length += d; paintSegment(s, s.points.length - 1);
+}
+function drop(s) { const i = strokes.indexOf(s); if (i >= 0) strokes.splice(i, 1); const k = history.findIndex(h => h.add === s); if (k >= 0) history.splice(k, 1); }
+function penUp(owner) {
+  const s = owner.pen;
+  if (!s) return;
+  owner.pen = null;
+  if (s.eraser || s.stamping || !strokes.includes(s)) return;
+  s.born = performance.now(); s.spots = null;
+  if (s.length >= 14 * S * Math.min(1, s.size)) {
+    if (s.tool !== 'bamboo') paintTail(s);
+    s.done = true; if (s.tool === 'bamboo') { paintLeaf(s); play(s.points.at(-1), .45); ripple(s.points.at(-1), rgbOf(s)); } return; }
+  if (s.tool === 'brush') { s.stamp = 'plum'; paintStroke(s); play(s.points[0], .5); ripple(s.points[0], rgbOf(s)); }
+  else if (s.tool === 'bamboo') drop(s);
+  else { const p = s.points[0], reachX = ['cun', 'dots', 'needle'].includes(s.tool) ? BASE[s.tool] * S * s.size : 2; s.points = [{ x:p.x, y:p.y, w:p.w, dry:0 }, { x:p.x + reachX, y:p.y + 1, w:p.w, dry:0 }]; s.finished = true; paintStroke(s); }
+  s.done = true;
+}
+function releasePens() { for (const o of [...hands, mouse]) penUp(o); }
+function undo() {
+  releasePens();
+  const last = history.pop();
+  if (!last) return;
+  if (last.add) { const i = strokes.indexOf(last.add); if (i >= 0) strokes.splice(i, 1); }
+  else if (last.remove) strokes.splice(last.at, 0, last.remove);
+  else strokes.push(...last.washed);
+  repaint();
+}
+function wash() { releasePens(); scan = null; if (!strokes.length) return; history.push({ washed:strokes.splice(0) }); washing = 1; }
+/* ---------- 琴音 ---------- */
+let ac, master, wet;
+const cache = new Map();
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new AudioContext(); master = ac.createGain(); master.gain.value = .85;
+  master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+  const conv = ac.createConvolver(), n = ac.sampleRate * 4, ir = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+  conv.buffer = ir; wet = ac.createGain(); wet.gain.value = .45; wet.connect(conv).connect(master);
+}
+function guqin(freq) {
+  if (cache.has(freq)) return cache.get(freq);
+  const sr = ac.sampleRate, n = sr * 4, size = Math.floor(sr / freq - .5), frac = sr / freq - .5 - size, ap = (1 - frac) / (1 + frac);
+  const ring = new Float32Array(size); let lp = 0, mean = 0;
+  for (let i = 0; i < size; i++) { lp += .28 * (Math.random() * 2 - 1 - lp); ring[i] = lp * 2; mean += ring[i] / size; }
+  for (let i = 0; i < size; i++) ring[i] -= mean;
+  const buf = ac.createBuffer(1, n, sr), out = buf.getChannelData(0), decay = Math.pow(.001, 1 / (freq * 4.5));
+  let prev = 0, x1 = 0, y1 = 0, k = 0;
+  for (let i = 0; i < n; i++) {
+    const v = ring[k]; out[i] = v * Math.min(1, (n - i) / (sr * .3));
+    const avg = (v + prev) * .5 * decay; prev = v;
+    const y = ap * avg + x1 - ap * y1; x1 = avg; y1 = y; ring[k] = y; k = (k + 1) % size;
+  }
+  cache.set(freq, buf); return buf;
+}
+const NOTES = [['宮',48],['商',50],['角',52],['徵',55],['羽',57],['宮',60],['商',62],['角',64],['徵',67],['羽',69],['宮',72],['商',74],['角',76],['徵',79]];
+// 有匯入圖片時，音域對齊圖片的上下緣
+const noteAt = y => { const r = picture?.rect, u = r ? (y - r.y) / r.h : y / H; return NOTES[Math.max(0, Math.min(NOTES.length - 1, Math.floor((1 - u) * NOTES.length)))]; };
+
+/* ---------- 匯入圖片 ---------- */
+const COLS = 280;
+let picture = null, pace = 1, loadId = 0;
+const PACES = [['慢', 28], ['中', 18], ['快', 10]];          // 整幅奏完的秒數
+// 以最常見的顏色當作「紙」，與紙色差異越大即墨越重
+function analyse(bitmap) {
+  const w = COLS, h = Math.max(40, Math.min(560, Math.round(COLS * bitmap.height / bitmap.width)));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently:true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(bitmap, 0, 0, w, h);
+  const px = x.getImageData(0, 0, w, h).data, bins = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    const key = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4;
+    const b = bins.get(key) || [0, 0, 0, 0]; b[0]++; b[1] += px[i]; b[2] += px[i + 1]; b[3] += px[i + 2]; bins.set(key, b);
+  }
+  const top = [...bins.values()].reduce((a, b) => b[0] > a[0] ? b : a);
+  const bg = [top[1] / top[0], top[2] / top[0], top[3] / top[0]];
+  const mark = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const d = Math.hypot(px[i * 4] - bg[0], px[i * 4 + 1] - bg[1], px[i * 4 + 2] - bg[2]);
+    mark[i] = Math.max(0, Math.min(1, (d - 28) / 190));
+  }
+  return { w, h, px, mark };
+}
+// 取畫面上一塊區域的墨量與平均墨色
+function region(x0, x1, y0, y1) {
+  const { w, h, px, mark } = picture.data, r = picture.rect;
+  const cx = v => Math.max(0, Math.min(w, Math.round((v - r.x) / r.w * w)));
+  const cy = v => Math.max(0, Math.min(h, Math.round((v - r.y) / r.h * h)));
+  let sum = 0, n = 0, red = 0, green = 0, blue = 0, best = 0, at = (y0 + y1) / 2;
+  for (let j = cy(y0); j < cy(y1); j++) for (let i = cx(x0); i < cx(x1); i++) {
+    const k = j * w + i, m = mark[k];
+    sum += m; n++; red += px[k * 4] * m; green += px[k * 4 + 1] * m; blue += px[k * 4 + 2] * m;
+    if (m > best) { best = m; at = r.y + (j + .5) / h * r.h; }
+  }
+  // 平均值抓大面積墨塊，最大值讓細線也聽得到
+  return { value:n ? sum / n * .65 + best * .35 : 0, y:at, rgb:sum ? [red, green, blue].map(v => Math.round(v / sum)).join(',') : '22,18,16' };
+}
+// 一個直欄最多取三個墨最重的音
+function columnNotes(x, width) {
+  const r = picture.rect, band = r.h / NOTES.length;
+  const cells = NOTES.map((_, i) => ({ i, ...region(x, x + width, r.y + i * band, r.y + (i + 1) * band) }));
+  const mean = cells.reduce((a, c) => a + c.value, 0) / cells.length;
+  const floor = Math.max(.12, mean * 1.15);                  // 太淡處視為留白
+  return cells.filter(c => c.value >= floor && c.value >= (cells[c.i - 1]?.value ?? 0) && c.value > (cells[c.i + 1]?.value ?? 0))
+    .sort((a, b) => b.value - a.value).slice(0, 3);
+}
+function fitPicture() {
+  if (!picture) return;
+  const slim = narrow(), top = ($('tools').offsetHeight || 40) + (slim ? 8 : 24), bottom = ($('bar').offsetHeight || 60) + (slim ? 8 : 28) + (picture.example && slim ? LESSON_STRIP : 0), aw = W - (slim ? 16 : 40), ah = Math.max(80, H - top - bottom);
+  const k = Math.min(aw / picture.bitmap.width, ah / picture.bitmap.height);
+  const w = picture.bitmap.width * k, h = picture.bitmap.height * k;
+  picture.rect = { x:(W - w) / 2, y:top + (ah - h) / 2, w, h };
+}
+async function loadImage(file) {
+  if (!file) return;
+  const mine = ++loadId;
+  try {
+    if (!file.type.startsWith('image/')) throw new Error('not an image');
+    const bitmap = await createImageBitmap(file);
+    if (mine !== loadId) return;
+    const next = { bitmap, data:analyse(bitmap), rect:null };
+    scan = null; if (!running) enter(); releasePens();
+    picture = next; fitPicture(); $('bRemove').hidden = false; fitPicture();
+    toggleScan();
+  } catch (err) {
+    console.error(err);
+    const text = '無法讀取這個檔案，請改用 JPG、PNG 或 WebP 圖片。';
+    if (running) flash(text); else $('msg').textContent = text;
+  }
+}
+function removeImage() { loadId++; scan = null; picture = null; $('bRemove').hidden = true; }
+let lastCell = '', lastTouch = 0;
+function touchPicture(p) {
+  const r = picture?.rect, now = performance.now();
+  if (!r || scan || p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
+  const band = r.h / NOTES.length, row = Math.floor((p.y - r.y) / band), col = Math.floor((p.x - r.x) / (r.w / 24));
+  const key = row + ',' + col;
+  if (key === lastCell || now - lastTouch < 130) return;
+  const cell = region(p.x - 8, p.x + 8, p.y - 8, p.y + 8);
+  if (cell.value < .15) return;
+  lastCell = key; lastTouch = now; play(p, Math.min(1, cell.value)); ripple(p, cell.rgb);
+}
+const TIMBRES = ['散泛相和', '泛音', '散音'];
+let timbre = 0, voices = 0;
+// 泛音：接近純音的高次諧波，起音清亮、餘韻長
+function harmonic(midi, gain, pan, delay) {
+  if (voices > 40) return;
+  const t = ac.currentTime + delay, base = 440 * Math.pow(2, (midi - 69) / 12);
+  const out = ac.createStereoPanner(); out.pan.value = pan; out.connect(master); out.connect(wet);
+  const partials = [[2, 1, 4.2], [3, .38, 2.8], [4, .24, 2], [6, .09, 1.1], [2.006, .45, 3.6]];   // 最後一項造成緩慢拍音
+  partials.forEach(([ratio, level, length], i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = base * ratio;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, gain * level * .2), t + .012);
+    g.gain.exponentialRampToValueAtTime(.0001, t + length);
+    o.connect(g).connect(out); o.start(t); o.stop(t + length + .05);
+    voices++; o.onended = () => { voices--; if (i === 0) setTimeout(() => out.disconnect(), 600); };
+  });
+}
+function play(p, strength) {
+  if (!ac) return;
+  const note = noteAt(p.y)[1], side = Math.max(-.8, Math.min(.8, p.x / W * 2 - 1));
+  const light = timbre === 0 && strength < .22;              // 輕觸出純泛音
+  if (timbre === 1 || light) return harmonic(note, .45 + .55 * strength, side, 0);
+  if (timbre === 0) harmonic(note, .2 + .35 * strength, -side, .09);
+  const midi = note, src = ac.createBufferSource(), g = ac.createGain(), pan = ac.createStereoPanner();
+  src.buffer = guqin(440 * Math.pow(2, (midi - 69) / 12));
+  src.detune.setValueAtTime(-45, ac.currentTime); src.detune.linearRampToValueAtTime(0, ac.currentTime + .13);   // 吟猱滑音
+  g.gain.value = .2 + .45 * strength; pan.pan.value = Math.max(-.8, Math.min(.8, p.x / W * 2 - 1));
+  src.connect(g).connect(pan); pan.connect(master); pan.connect(wet); src.start();
+}
+function ripple(p, rgb) {
+  ripples.push({ x:p.x, y:p.y, rgb, life:1, name:noteAt(p.y)[0] });
+  if (clouds.length < 60) clouds.push({ x:p.x, y:p.y, rgb, life:1, turn:Math.random() * 6.28, size:(.7 + Math.random() * .6) * S });
+  for (let i = 0; i < 12; i++) { const a = Math.random() * 6.3, v = 40 + Math.random() * 170; drops.push({ x:p.x, y:p.y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, r:(1 + Math.random() * 3) * S, rgb, life:1 }); }
+}
+function pluck(s, p, strength) {
+  const now = performance.now();
+  if (now - s.last < 220) return;
+  s.last = now; s.shake = 1; play(p, strength); ripple(p, rgbOf(s));
+}
+function crossing(p, q, a, b) {
+  const rx = q.x - p.x, ry = q.y - p.y, sx = b.x - a.x, sy = b.y - a.y, den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-6) return null;
+  const t = ((a.x - p.x) * sy - (a.y - p.y) * sx) / den, u = ((a.x - p.x) * ry - (a.y - p.y) * rx) / den;
+  return t >= 0 && t < 1 && u >= 0 && u <= 1 ? { x:p.x + rx * t, y:p.y + ry * t } : null;
+}
+function sweep(p, q) {
+  const d = dist(p, q), now = performance.now();
+  if (d < 2 || d > W * .4) return;
+  touchPicture(q);
+  for (const s of strokes) {
+    if (!s.done || now - s.born < 450) continue;
+    if (s.stamp) {
+      const c = s.points[0], u = Math.max(0, Math.min(1, ((c.x - p.x) * (q.x - p.x) + (c.y - p.y) * (q.y - p.y)) / (d * d)));
+      if (Math.hypot(p.x + (q.x - p.x) * u - c.x, p.y + (q.y - p.y) * u - c.y) < reach(s)) pluck(s, c, Math.min(1, d / 60));
+      continue;
+    }
+    for (let i = 1; i < s.points.length; i++) { const hit = crossing(p, q, s.points[i - 1], s.points[i]); if (hit) { pluck(s, hit, Math.min(1, d / 60)); break; } }
+  }
+}
+/* ---------- 山水範例 ---------- */
+// 範例由同一套筆墨即時畫成。點景（漁舟、屋宇、苔點、寺閣、飛雁）用濃墨，正好落在曲調每一拍的音高上；
+// 山石樹水只用淡墨與設色，並限制最深墨色，聽畫時只有濃墨點景會發聲。
+const DEGREE = { 1:60, 2:62, 3:64, 5:67, 6:69, 8:72 };            // 簡譜音級；8 表高音 1
+const EXAMPLES = [{
+  song:'茉莉花', title:'茉莉江山',
+  lead:2, tail:2, span:.45,                                      // 前後留白各兩拍；整幅約為一般圖片的 0.45 倍時間
+  melody:[[3,2],[3,1],[5,1],[6,1],[8,1],[8,1],[6,1],[5,2],[5,1],[6,1],[5,4]],   // 好一朵美麗的茉莉花（八分音符為一拍）
+  props:['boat','boat','hut','moss','temple','temple','moss','hut','pavilion','geese','sail'],
+  // 和聲：與主旋律同一拍、同一欄。規則：主音下方純五度（角-羽、徵-宮、羽-商）；高音宮下方純四度（徵）；
+  // 第二個「角」改下八度。每拍只多一聲，且與主音相隔兩個音格以上，不會成為相鄰的墨點。
+  also:[[[57, 'skiff']], [[52, 'reef']], [[60, 'lonepine']], [[62, 'hut']], [[67, 'hut']], [[67, 'lonepine']], [[62, 'lonepine']], [[60, 'hut']], [[60, 'lonepine']], [[62, 'hut']], [[60, 'skiff']]],
+}];
+const EX_HARM = .86;
+const EX_W = 2400, EX_H = 1200, EX_INK = 165, EX_BG = 150;      // 墨色深度門檻；背景最深只到 150
+function exampleBeats(ex) {
+  let col = ex.lead;
+  const list = ex.melody.map(([d, len], k) => { const b = { col, len, midi:DEGREE[d], band:NOTES.findIndex(n => n[1] === DEGREE[d]), prop:ex.props[k], also:(ex.also?.[k] || []).map(([midi, prop]) => ({ midi, band:NOTES.findIndex(n => n[1] === midi), prop })) }; col += len; return b; });
+  return { list, steps:col + ex.tail };
+}
+function exLayer(paint) {
+  const c = document.createElement('canvas'); c.width = EX_W; c.height = EX_H;
+  const keep = ictx; ictx = c.getContext('2d');
+  try { paint(); } finally { ictx = keep; }
+  return c;
+}
+function paintExample(ex) {
+  const { list, steps } = exampleBeats(ex), colW = EX_W / steps, bandH = EX_H / NOTES.length;
+  const spot = b => ({ x:(b.col + .5) * colW, y:(NOTES.length - .5 - b.band) * bandH });
+  const keepS = S; S = 2;
+  const r = rng(20261204); let seq = 1000;
+  const st = (tool, ink, size, pts, wet = 0) => {
+    const s = { tool, size, stamp:null, ink, seed:seq += 7919, points:pts.map(([x, y, w, dry]) => ({ x, y, w:w ?? BASE[tool] * S * size, dry:dry ?? 0 })), length:0, done:true, wet, step:0, spots:null };
+    paintStroke(s); if (wet) for (let k = 0; k < STEPS; k++) bleedStep(s, k);
+  };
+  const ridge = (ctrl, amp, sd) => x => {
+    let k = 0; while (k < ctrl.length - 2 && x > ctrl[k + 1][0]) k++;
+    const [x0, y0] = ctrl[k], [x1, y1] = ctrl[k + 1], t = Math.max(0, Math.min(1, (x - x0) / (x1 - x0)));
+    return y0 + (y1 - y0) * ease(t) + (noise1(x / 41, sd) - .5) * amp + (noise1(x / 9, sd + 3) - .5) * amp * .3;
+  };
+  // 一座山：沿山脊層層渲染、乾筆勾脊、披麻皴與雨點皴、山腳入煙
+  const mountain = (f, x0, x1, base, o) => {
+    const fade = y => 1 - ease(Math.max(0, Math.min(1, (y - (base - o.mist)) / o.mist)));
+    ictx.save(); ictx.beginPath(); ictx.moveTo(x0, base + 60);
+    for (let x = x0; x <= x1; x += 4) ictx.lineTo(x, f(x));
+    ictx.lineTo(x1, base + 60); ictx.closePath(); ictx.clip();
+    for (const [rgb, tone, deep] of [[INKS[o.ink].rgb, o.tone * .75, .42], ...(o.tint ? [[o.tint, o.tone * .22, .7]] : []), ...(o.top ? [['28,86,110', o.tone * .55, .25]] : [])]) {
+      const img = washSprite(rgb);
+      for (let x = x0 - 30; x <= x1 + 30; x += 10) {
+        const top = f(Math.max(x0, Math.min(x1, x))), span = Math.max(20, base - top);
+        for (let d = 0; d < span * deep; d += 12 + r() * 20) {
+          const y = top + d, a = tone * fade(y) * Math.pow(1 - d / span, .8) * (.6 + r() * .6);
+          if (a < .004) continue;
+          const size = 40 + r() * 60; ictx.globalAlpha = Math.min(1, a); ictx.drawImage(img, x - size / 2 + (r() - .5) * 12, y - size * .35, size, size);
+        }
+      }
+    }
+    ictx.globalAlpha = 1;
+    for (let x = x0 + 30; x < x1 - 30; x += 6) {                  // 山體內的結構線：由山頭斜下的石脈，旁加皴擦
+      const y = f(x); if (!(y < f(x - 24) - 4 && y < f(x + 24) - 4) || r() < .35) continue;
+      for (const side of [-1, 1]) {
+        const pts = []; let px = x, py = y + 6, len = (base - y) * (.35 + r() * .35);
+        for (let k = 0; k * 14 < len; k++) { pts.push([px, py, Math.max(.8, 3.2 * (1 - k * 14 / len)) * fade(py), .35 + r() * .4]); px += side * (5 + r() * 9); py += 14; }
+        if (pts.length > 3) { st('brush', o.ink, 1, pts); for (const [qx, qy] of pts.filter((_, k) => k % 2)) st('cun', o.ink, .4, [[qx - side * 4, qy], [qx - side * 12, qy + 14]]); }
+      }
+    }
+    for (let n = 0; n < (x1 - x0) * o.pima * 1.6; n++) {           // 披麻皴
+      const x = x0 + r() * (x1 - x0), top = f(x), slope = (f(Math.min(x1, x + 8)) - f(Math.max(x0, x - 8))) / 16;
+      const pts = []; let px = x + (r() - .5) * 6, py = top + 4 + r() * 18; const len = (40 + r() * 150) * fade(py), dir = Math.sign(slope || (r() - .5)) * (.25 + r() * .35);
+      for (let k = 0; k * 9 < len; k++) { pts.push([px, py]); px += dir * 9 * (1 - k * 9 / (len + 1)) * (.7 + r() * .4) + (noise1(k / 3, n) - .5) * 3; py += 9; }
+      if (pts.length > 2) st('line', o.ink, .18 + r() * .14, pts);
+    }
+    for (let n = 0; n < (x1 - x0) * o.cun * 1.6; n++) {            // 雨點皴
+      const x = x0 + r() * (x1 - x0), y = f(x) + 6 + Math.pow(r(), 1.6) * (base - f(x)) * .5;
+      if (fade(y + 20) < .55 || r() > fade(y)) continue;
+      st('cun', o.ink, .3 + r() * .25, [[x, y], [x + (r() - .5) * 10, y + 14 + r() * 22]]);
+    }
+    ictx.restore();
+    const pts = [];                                             // 乾筆勾山脊
+    for (let x = x0; x <= x1; x += 12) { const y = f(x); if (fade(y) < .35) { if (pts.length > 2) st('brush', o.ink, 1, pts); pts.length = 0; continue; } pts.push([x, y + 1, (2.4 + noise1(x / 30, 5) * 3.2) * fade(y) + .6, .25 + noise1(x / 23, 9) * .6]); }
+    if (pts.length > 2) st('brush', o.ink, 1, pts);
+    for (let n = 0; n < (x1 - x0) * o.moss; n++) {                 // 淡苔點
+      const x = x0 + r() * (x1 - x0), y = f(x) - 1;
+      if (fade(y) > .5) st('dots', o.ink, .28, [[x, y], [x + 6 + r() * 10, y + (r() - .5) * 3]]);
+    }
+  };
+  const tree = (x, y, h, kind, lean = 0, ink = 1) => {
+    const trunk = [];
+    for (let k = 0; k <= 8; k++) { const t = k / 8; trunk.push([x + lean * h * t + Math.sin(t * 4 + x) * h * .025, y - h * t, (1 - t * .7) * h * .045 + 1, t * .5]); }
+    st('brush', ink, 1, trunk);
+    const top = trunk.at(-1);
+    if (kind === 'pine') {
+      for (let k = 0; k < 7; k++) {
+        const t = .4 + k * .09, bx = x + lean * h * t, by = y - h * t, side = k % 2 ? 1 : -1, reach = h * (.22 - k * .02) * (.8 + r() * .4);
+        st('line', ink, .35, [[bx, by], [bx + side * reach * .5, by - reach * .08], [bx + side * reach, by + reach * .02]]);
+        for (let j = 0; j < 4; j++) st('needle', ink, .55 + r() * .3, [[bx + side * reach * (.15 + j * .28), by - 3 - r() * 5], [bx + side * reach * (.15 + j * .28) + 10, by - 6]]);
+      }
+      st('needle', ink, .8, [[top[0] - 10, top[1]], [top[0] + 10, top[1] - 3]]);
+    } else if (kind === 'willow') {
+      for (let k = 0; k < 26; k++) { const sx = top[0] + (r() - .5) * h * .5, sy = top[1] + r() * h * .25, pts = []; for (let j = 0; j < 9; j++) pts.push([sx + Math.sin(j * .5) * 6 + j * 1.5, sy + j * h * .05]); st('line', k % 3 ? 5 : 1, .2, pts); }
+    } else {
+      for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * h * .28; st('dots', kind === 'green' && k % 3 ? 5 : ink, .55 + r() * .5, [[top[0] + Math.cos(a) * d, top[1] + Math.sin(a) * d * .6], [top[0] + Math.cos(a) * d + 14, top[1] + Math.sin(a) * d * .6 + 4]]); }
+    }
+  };
+  const ripples = (x0, x1, y0, y1, n) => { for (let k = 0; k < n; k++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), len = 20 + r() * 60 * (y - y0 + 80) / 400; st('line', 1, .16 + r() * .1, [[x, y], [x + len * .5, y + .6], [x + len, y]]); } };
+  const house = (x, y, w, h) => { st('line', 1, .3, [[x - w / 2, y], [x - w / 2, y + h]]); st('line', 1, .3, [[x + w / 2, y], [x + w / 2, y + h]]); st('line', 1, .26, [[x - w / 2 - 4, y + h], [x + w / 2 + 4, y + h]]); };
+
+  // ---- 背景：遠山、主峰、坡岸、樹石、水紋（只用淡墨與設色）----
+  const far = exLayer(() => {
+    mountain(ridge([[0, 600], [160, 520], [330, 560], [460, 470], [620, 540], [760, 760]], 14, 1), 0, 760, 760, { ink:1, tone:.2, mist:200, pima:.02, cun:.04, moss:0, top:1 });
+    mountain(ridge([[560, 720], [700, 330], [800, 170], [880, 120], [960, 70], [1040, 110], [1130, 200], [1230, 160], [1330, 260], [1440, 380], [1560, 560], [1660, 720]], 22, 2), 560, 1660, 720, { ink:1, tone:.22, mist:280, pima:.05, cun:.05, moss:.01, top:1 });
+    mountain(ridge([[1500, 520], [1700, 420], [1880, 380], [2060, 420], [2220, 360], [2400, 410]], 12, 3), 1500, 2400, 520, { ink:1, tone:.2, mist:110, pima:.02, cun:.03, moss:0, top:1 });
+  });
+  const midL = exLayer(() => {
+    const s = list.filter(b => ['moss', 'temple'].includes(b.prop)).map(b => { const p = spot(b); return [p.x, p.y + 14]; });
+    mountain(ridge([[520, 860], [660, 560], ...s, [1230, 470], [1330, 560], [1460, 700], [1600, 860]], 6, 4), 520, 1600, 860, { ink:1, tone:.4, mist:210, pima:.12, cun:.16, moss:.02, tint:'140,74,36' });
+    mountain(ridge([[1290, 860], [1420, 560], [1500, 520], [1600, 540], [1700, 590], [1800, 700], [1940, 860]], 8, 5), 1290, 1940, 860, { ink:1, tone:.3, mist:200, pima:.08, cun:.1, moss:.02, tint:'140,74,36' });
+    for (const b of list) {
+      const p = spot(b);
+      if (b.prop === 'hut') { house(p.x, p.y + 10, 46, 24); tree(p.x - 44, p.y + 40, 70, 'green'); tree(p.x + 46, p.y + 42, 60, 'dots'); }
+      if (b.prop === 'temple') { house(p.x, p.y + 10, 56, 30); }
+      if (b.prop === 'pavilion') { st('line', 1, .3, [[p.x - 14, p.y + 4], [p.x - 14, p.y + 32]]); st('line', 1, .3, [[p.x + 14, p.y + 4], [p.x + 14, p.y + 32]]); st('line', 1, .25, [[p.x - 26, p.y + 34], [p.x + 26, p.y + 34]]); tree(p.x + 50, p.y + 40, 110, 'pine', -.05); }
+    }
+    for (let x = 640; x < 1500; x += 26 + r() * 30) { const f = ridge([[560, 820], [660, 560], ...s, [1230, 470], [1330, 560], [1460, 700], [1560, 800]], 6, 4)(x); if (r() < .3) tree(x, f + 26 + r() * 40, 22 + r() * 22, r() < .3 ? 'green' : 'dots'); }
+  });
+  const near = exLayer(() => {
+    mountain(ridge([[0, 820], [90, 790], [200, 840], [300, 900], [400, 980], [480, 1080], [540, 1200]], 18, 6), 0, 540, 1300, { ink:1, tone:.5, mist:1, pima:.16, cun:.3, moss:.05, tint:'140,74,36' });
+    mountain(ridge([[1700, 1200], [1820, 1040], [1960, 980], [2120, 950], [2280, 930], [2400, 900]], 14, 7), 1700, 2400, 1300, { ink:1, tone:.45, mist:1, pima:.12, cun:.24, moss:.05, tint:'140,74,36' });
+    mountain(ridge([[600, 1140], [700, 1070], [820, 1050], [960, 1060], [1080, 1045], [1200, 1075], [1320, 1140]], 6, 8), 600, 1320, 1140, { ink:1, tone:.3, mist:50, pima:.04, cun:.08, moss:.02 });
+    tree(70, 880, 330, 'pine', .06, 0); tree(170, 900, 260, 'pine', -.1, 0); tree(250, 930, 170, 'dots', .05, 0);
+    tree(2240, 960, 300, 'willow', -.04, 0); tree(2330, 940, 220, 'pine', .05, 0);
+    for (let k = 0; k < 14; k++) { const x = 1760 + r() * 260, y = 1010 + r() * 60; st('line', 5, .2, [[x, y], [x + 4 + r() * 8, y - 30 - r() * 30]]); }
+    ripples(240, 1800, 600, 1010, 110); ripples(1800, 2400, 530, 900, 70); ripples(560, 1400, 1140, 1190, 20);
+    for (const b of list.filter(b => b.prop === 'boat' || b.prop === 'sail')) { const p = spot(b); for (let k = 0; k < 4; k++) st('line', 1, .22, [[p.x - 26 + r() * 10, p.y + 8 + k * 5], [p.x + 20 - r() * 10, p.y + 8 + k * 5 + .5]]); }
+    for (let k = 0; k < 30; k++) { const x = 640 + r() * 640, y = 1050 + r() * 40; st('line', k % 2 ? 5 : 1, .18, [[x, y], [x + 3 + r() * 6, y - 18 - r() * 26]]); }
+    ictx.fillStyle = 'rgba(30,24,20,.8)'; ictx.font = '44px "DFKai-SB","BiauKai","KaiTi","Noto Serif TC","Noto Serif CJK TC",serif'; ictx.textAlign = 'center'; ictx.textBaseline = 'middle';
+    [...ex.title].forEach((ch, k) => ictx.fillText(ch, 2320, 110 + k * 50));
+    drawSeal(ictx, 2296, 110 + ex.title.length * 50, 46);
+  });
+  // ---- 點景：濃墨，每個落在一拍、一個音的格子中央 ----
+  const drawMarks = which => {
+    const dark = 'rgba(18,14,12,.97)';
+    const body = (x, y, rx, ry, a = 0) => { ictx.fillStyle = dark; ictx.beginPath(); ictx.ellipse(x, y, rx, ry, a, 0, 7); ictx.fill(); };
+    const shape = pts => { ictx.fillStyle = dark; ictx.beginPath(); pts.forEach(([x, y], k) => k ? ictx.lineTo(x, y) : ictx.moveTo(x, y)); ictx.closePath(); ictx.fill(); };
+    const roof = (x, y, w, h) => { ictx.fillStyle = dark; ictx.beginPath(); ictx.moveTo(x - w / 2 - 6, y + h * .3); ictx.quadraticCurveTo(x - w / 2 + 4, y + h * .15, x - w * .32, y - h * .55); ictx.lineTo(x + w * .32, y - h * .55); ictx.quadraticCurveTo(x + w / 2 - 4, y + h * .15, x + w / 2 + 6, y + h * .3); ictx.lineTo(x + w / 2 - 3, y + h * .5); ictx.lineTo(x - w / 2 + 3, y + h * .5); ictx.closePath(); ictx.fill(); };
+    const lonePine = (x, y, h = 32) => { st('line', 0, .5, [[x, y + 14], [x + 2, y + 14 - h * .5], [x, y + 14 - h]]); for (let k = 0; k < 3; k++) { const ty = y + 14 - h * (.45 + k * .25), half = 13 - k * 3; body(x, ty, half * .9, 4.4 - k * .5); st('needle', 0, .3, [[x - half, ty - 1], [x + half, ty - 2]]); } };
+    const reefMark = (x, y) => { body(x, y + 4, 13, 5); body(x + 12, y + 6, 6, 3.5); for (let k = 0; k < 4; k++) st('line', 0, .2, [[x - 8 + k * 7, y + 1], [x - 6 + k * 7 + r() * 4, y - 18 - r() * 6]]); };
+    const boatMark = (x, y, k) => {
+      ictx.fillStyle = dark; ictx.beginPath(); ictx.moveTo(x - 30 * k, y - 3 * k); ictx.quadraticCurveTo(x, y + 9 * k, x + 30 * k, y - 5 * k); ictx.quadraticCurveTo(x, y + 1 * k, x - 30 * k, y - 3 * k); ictx.fill();
+      body(x - 2 * k, y - 4 * k, 9 * k, 5 * k); body(x + 15 * k, y - 9 * k, 2.6 * k, 2.6 * k);
+      shape([[x + 10 * k, y - 2 * k], [x + 15 * k, y - 8 * k], [x + 20 * k, y - 2 * k]]); st('line', 0, .25, [[x + 17 * k, y - 8 * k], [x + 34 * k, y - 20 * k]]);
+    };
+    const hutMark = (x, y) => { roof(x, y, 30, 10); st('line', 0, .2, [[x - 13, y + 6], [x - 13, y + 17]]); st('line', 0, .2, [[x + 13, y + 6], [x + 13, y + 17]]); };
+    if (which === 'also') for (const b of list) for (const a of b.also) {   // 和聲點景（較小、較淡，聲量低於主旋律）
+      const { x, y } = spot({ col:b.col, band:a.band });
+      if (a.prop === 'skiff') boatMark(x, y, .9); else if (a.prop === 'hut') hutMark(x, y); else if (a.prop === 'lonepine') lonePine(x, y);
+      else if (a.prop === 'reef') reefMark(x, y);
+    }
+    if (which === 'also') return;
+    for (const b of list) {
+      const { x, y } = spot(b);
+      if (b.prop === 'boat' || b.prop === 'sail') {
+        const k = b.prop === 'sail' ? .8 : 1.1;
+        ictx.fillStyle = dark; ictx.beginPath(); ictx.moveTo(x - 30 * k, y - 3 * k); ictx.quadraticCurveTo(x, y + 9 * k, x + 30 * k, y - 5 * k); ictx.quadraticCurveTo(x, y + 1 * k, x - 30 * k, y - 3 * k); ictx.fill();
+        body(x - 2 * k, y - 4 * k, 9 * k, 5 * k);                   // 篷
+        body(x + 15 * k, y - 9 * k, 2.6 * k, 2.6 * k);              // 漁父
+        shape([[x + 10 * k, y - 2 * k], [x + 15 * k, y - 8 * k], [x + 20 * k, y - 2 * k]]);
+        if (b.prop === 'sail') { st('line', 0, .3, [[x - 6, y - 4], [x - 6, y - 40]]); }
+        else st('line', 0, .25, [[x + 17 * k, y - 8 * k], [x + 34 * k, y - 20 * k]]);
+      } else if (b.prop === 'hut') { roof(x, y, 50, 16); }
+      else if (b.prop === 'temple') { roof(x, y - 2, 62, 18); roof(x, y - 16, 36, 10); }
+      else if (b.prop === 'pavilion') { shape([[x, y - 18], [x - 6, y - 6], [x - 26, y + 4], [x + 26, y + 4], [x + 6, y - 6]]); }
+      else if (b.prop === 'moss') {
+        for (const dx of [-16, 10]) {                              // 山頭兩株濃墨小松
+          const h = dx < 0 ? 34 : 26; st('line', 0, .5, [[x + dx, y + 14], [x + dx + 2, y + 14 - h * .5], [x + dx, y + 14 - h]]);
+          for (let k = 0; k < 3; k++) { const ty = y + 14 - h * (.45 + k * .25), half = 11 - k * 3; body(x + dx, ty, half * .8, 2.6); st('needle', 0, .32, [[x + dx - half, ty - 1], [x + dx + half, ty - 2]]); }
+        }
+      } else if (b.prop === 'geese') {
+        for (const [dx, dy, k] of [[-18, 6, 1.35], [16, -8, 1.1]]) {
+          const gx = x + dx, gy = y + dy;
+          body(gx, gy, 6 * k, 3 * k, -.1); body(gx + 8 * k, gy - 1.5 * k, 2.4 * k, 1.8 * k);
+          shape([[gx - 2 * k, gy - 1], [gx - 9 * k, gy - 10 * k], [gx - 17 * k, gy - 8 * k], [gx - 4 * k, gy + 1]]);
+          shape([[gx + 1 * k, gy - 1], [gx + 7 * k, gy - 11 * k], [gx + 13 * k, gy - 12 * k], [gx + 3 * k, gy + 1]]);
+        }
+      }
+    }
+  };
+  const marks = exLayer(() => drawMarks('lead')), harmony = exLayer(() => drawMarks('also'));
+  S = keepS;
+  // 背景合成後限制最深墨色，確保聽畫時不會蓋過點景
+  const bg = document.createElement('canvas'); bg.width = EX_W; bg.height = EX_H;
+  const b = bg.getContext('2d', { willReadFrequently:true });
+  for (const [c, a] of [[far, .6], [midL, .8], [near, .85]]) { b.globalAlpha = a; b.drawImage(c, 0, 0); }
+  const img = b.getImageData(0, 0, EX_W, EX_H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const room = 255 - Math.max(d[i], d[i + 1], d[i + 2]);
+    if (d[i + 3] * room / 255 > EX_BG) d[i + 3] = Math.floor(EX_BG / room * 255);
+  }
+  b.putImageData(img, 0, 0); b.globalAlpha = 1; b.drawImage(marks, 0, 0);
+  b.globalAlpha = EX_HARM; b.drawImage(harmony, 0, 0); b.globalAlpha = 1;      // 和聲點景墨色較淡，聽起來也較輕
+  return bg;
+}
+// 以畫面墨色（疊在白紙上，只看最亮的色版）計算哪裡有濃墨；格子與拍點、音階一一對齊
+function analyseExample(c, steps) {
+  const w = steps * 12, h = NOTES.length * 24, src = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, acc = new Float32Array(w * h * 4);
+  for (let j = 0; j < c.height; j++) {
+    const row = Math.floor(j * h / c.height) * w;
+    for (let i = 0; i < c.width; i++) {
+      const k = (j * c.width + i) * 4, a = src[k + 3] / 255, q = (row + Math.floor(i * w / c.width)) * 4;
+      acc[q] += 255 + (src[k] - 255) * a; acc[q + 1] += 255 + (src[k + 1] - 255) * a; acc[q + 2] += 255 + (src[k + 2] - 255) * a; acc[q + 3]++;
+    }
+  }
+  const px = new Uint8ClampedArray(w * h * 4), mark = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const n = acc[i * 4 + 3] || 1;
+    for (let k = 0; k < 3; k++) px[i * 4 + k] = acc[i * 4 + k] / n;
+    px[i * 4 + 3] = 255;
+    mark[i] = Math.max(0, Math.min(1, (255 - Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) - EX_INK) / 50));
+  }
+  return { w, h, px, mark };
+}
+function loadExample(i = 0) {
+  const ex = EXAMPLES[i], { steps } = exampleBeats(ex);
+  ex.art ||= paintExample(ex); ex.data ||= analyseExample(ex.art, steps);
+  loadId++; scan = null; if (!running) enter(); releasePens();
+  ex.beatList = exampleBeats(ex).list;
+  picture = { bitmap:ex.art, data:ex.data, rect:null, steps, span:ex.span, name:`山水範例《${ex.song}》`, example:ex };
+  fitPicture(); $('bRemove').hidden = false; if (typeof syncChrome === 'function') syncChrome();
+  flash(`已展開山水範例《${ex.song}》（主旋律＋五聲和聲），按「聽畫」聆聽。`);
+}
+
+/* ---------- 音樂課：簡譜、五聲名與音程 ---------- */
+const JIANPU = { 48:['1', -1], 50:['2', -1], 52:['3', -1], 55:['5', -1], 57:['6', -1], 60:['1', 0], 62:['2', 0], 64:['3', 0], 67:['5', 0], 69:['6', 0], 72:['1', 1], 74:['2', 1], 76:['3', 1], 79:['5', 1] };
+const INTERVALS = { 5:['純四度', '四度'], 7:['純五度', '五度'], 12:['八度', '八度'] };
+const LESSON = ['訣竅：畫面越高，音越高，由低到高是宮商角徵羽（五聲音階）；', '同一時間的濃墨隔成純四度、純五度或八度，聽起來才和諧。'];
+const LESSON_FONT = '"DFKai-SB","BiauKai","KaiTi","Noto Serif TC","Noto Serif CJK TC",serif';
+function placeLessonBtn(x, y, w, h, label) {
+  const b = $('bLesson');
+  const show = narrow() && picture?.example;
+  b.hidden = !show; if (!show) return;
+  b.textContent = label;
+  b.style.left = Math.round(x) + 'px'; b.style.top = Math.round(y) + 'px'; b.style.width = Math.round(w) + 'px'; b.style.height = Math.round(h) + 'px';
+}
+function drawLesson(c) {
+  const ex = picture.example, r = picture.rect, beats = ex.beatList;
+  const slim = narrow(), compact = slim && !lessonOpen;
+  const barH = ($('bar').offsetHeight || 40) + 6;
+  const cur = scan ? beats.findIndex(b => scan.index >= b.col && scan.index < b.col + b.len) : -1, now = beats[cur];
+  const ink = '#2a2520', red = '#a8261c';
+  c.save();
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  const num = (x, y, midi, size, color) => {
+    const [d, oct] = JIANPU[midi]; c.fillStyle = color; c.font = `bold ${size}px ${LESSON_FONT}`; c.textAlign = 'center'; c.fillText(d, x, y);
+    if (oct) { c.beginPath(); c.arc(x, y + oct * -size * .6, Math.max(1.4, size * .075), 0, 7); c.fill(); }
+    c.textAlign = 'left';
+  };
+  const text = (t, x, y, size, color, bold) => { c.fillStyle = color; c.font = `${bold ? 'bold ' : ''}${size}px ${LESSON_FONT}`; c.fillText(t, x, y); };
+  const name = m => NOTES.find(n => n[1] === m)[0];
+  const panel = (px, py, pw, ph) => { c.fillStyle = 'rgba(247,241,228,.93)'; c.fillRect(px, py, pw, ph); c.strokeStyle = 'rgba(42,37,32,.55)'; c.lineWidth = 1.5; c.strokeRect(px, py, pw, ph); };
+  if (compact) {                                                 // 手機預設：只佔畫下方保留帶，不蓋住山水
+    const pw = Math.min(W - 12, r.w + 8), ph = LESSON_STRIP - 8, px = (W - pw) / 2, py = H - barH - LESSON_STRIP + 4;
+    const btnW = 52, pad = 8;
+    panel(px, py, pw, ph);
+    let x = px + pad, y = py + 20;
+    if (now) {
+      text('旋律', x, y, 13, ink); num(x + 42, y, now.midi, 26, red); text(name(now.midi), x + 58, y, 18, ink, true);
+      x += 92;
+      for (const a of now.also) { text('和聲', x, y, 13, ink); num(x + 42, y, a.midi, 26, ink); text(name(a.midi), x + 58, y, 18, ink, true); text(INTERVALS[now.midi - a.midi][0], x + 86, y, 18, red, true); x += 170; }
+    } else text(scan ? '休止' : '按「聽畫」', x, y, 16, ink);
+    const top = py + 42, avail = pw - pad * 2 - btnW - 8, cw = avail / beats.length, rowX = px + pad;
+    beats.forEach((b, k) => {
+      const cx = rowX + cw * (k + .5);
+      if (k === cur) { c.fillStyle = 'rgba(168,38,28,.16)'; c.fillRect(cx - cw / 2, top - 11, cw, 24); }
+      num(cx, top, b.midi, 18, k === cur ? red : ink);
+    });
+    placeLessonBtn(px + pw - btnW - 6, py + ph - 32, btnW, 26, '展開');
+    c.restore(); return;
+  }
+  const u = slim ? Math.max(.7, Math.min(1, r.w / 900)) : Math.max(.8, Math.min(1.15, r.w / 1150)), pad = 12 * u;
+  const pw = Math.min(r.w - 16, (slim ? W - 16 : 700 * u)), ph = 212 * u;
+  const px = r.x + (r.w - pw) / 2, py = slim ? H - barH - ph - 4 : r.y + r.h - ph - 10 * u;
+  panel(px, py, pw, ph);
+  let y = py + pad + 20 * u, x = px + pad;
+  if (now) {
+    text('旋律', x, y, 17 * u, ink); num(x + 66 * u, y, now.midi, 38 * u, red); text(name(now.midi), x + 90 * u, y, 24 * u, ink, true);
+    let hx = x + 190 * u;
+    for (const a of now.also) {
+      text('和聲', hx, y, 17 * u, ink); num(hx + 66 * u, y, a.midi, 38 * u, ink); text(name(a.midi), hx + 90 * u, y, 24 * u, ink, true);
+      text(INTERVALS[now.midi - a.midi][0], hx + 130 * u, y, 24 * u, red, true); hx += 330 * u;
+    }
+  } else text(scan ? '休止' : '按「聽畫」，看每個音怎麼落在畫上', x, y, 21 * u, ink);
+  const labelW = 46 * u, cw = (pw - pad * 2 - labelW) / beats.length, top = py + pad + 46 * u;
+  beats.forEach((b, k) => {
+    const cx = px + pad + labelW + cw * (k + .5);
+    if (k === cur) { c.fillStyle = 'rgba(168,38,28,.16)'; c.fillRect(cx - cw / 2, top - 4 * u, cw, 82 * u); }
+    num(cx, top + 15 * u, b.midi, 27 * u, k === cur ? red : ink);
+    b.also.forEach(a => { num(cx, top + 46 * u, a.midi, 24 * u, k === cur ? red : 'rgba(42,37,32,.78)'); c.textAlign = 'center'; text(INTERVALS[b.midi - a.midi][1], cx, top + 69 * u, 14 * u, 'rgba(42,37,32,.8)'); c.textAlign = 'left'; });
+  });
+  text('旋律', px + pad, top + 15 * u, 15 * u, ink); text('和聲', px + pad, top + 46 * u, 15 * u, ink); text('音程', px + pad, top + 69 * u, 14 * u, ink);
+  text(LESSON[0], px + pad, py + ph - 40 * u, 17.5 * u, ink); text(LESSON[1], px + pad, py + ph - 17 * u, 17.5 * u, ink);
+  if (slim) placeLessonBtn(px + pw - 56 * u - pad, py + pad, 56 * u, 26 * u, '收合');
+  else placeLessonBtn(0, 0, 0, 0, '展開');
+  c.restore();
+}
+
+/* ---------- 課綱對應（教師用） ---------- */
+// 條文逐字引自《十二年國民基本教育課程綱要 國民中小學暨普通型高級中等學校 藝術領域》（民國107年10月），第五學習階段（普通型高中）。
+// 最後一欄是本範例如何對應；*為「每科目超過2學分時建議增加之內容」。
+const SYLLABUS = [
+  ['美術', [
+    ['學習表現', [
+      ['美 1-V-2', '能運用多元媒材與技法，展現創新性。', '範例以皴筆、點葉、松針、排筆等水墨筆法畫成；學生可用上方工具自己畫。'],
+      ['美 1-V-3', '能運用數位及影音媒體，進行創作表現。', '在網頁上以數位工具作畫，並把畫變成聲音（攝影機為選用）。'],
+      ['美 2-V-2', '能分析視覺符號與圖像的意涵，並表達與溝通多元觀點。', '點景的高低與濃淡是音高與發聲的視覺符號：越高音越高，濃墨才出聲。'],
+    ]],
+    ['學習內容', [
+      ['美 E-V-2', '繪畫性、立體性、複合性媒材與表現技法、複製性媒材與表現技法*。', '水墨毛筆、皴擦、渲染等繪畫性技法。'],
+      ['美 E-V-3', '影音媒體與表現技法、數位媒體與表現技法*。', '以數位媒體創作，畫面同時成為聲音。'],
+      ['美 A-V-3', '臺灣美術、中國美術*、世界美術*。', '山水是中國美術的重要題材。'],
+    ]],
+  ]],
+  ['音樂', [
+    ['學習表現', [
+      ['音 1-V-1', '能運用讀譜知能及唱奏技巧詮釋樂曲，進行歌唱或演奏，提升生活美感。', '對照簡譜，看畫面如何奏出《茉莉花》開頭樂句。'],
+      ['音 1-V-2', '能即興、改編或創作樂曲，並表達與溝通創作意念。', '學生自己畫幾筆再按「聽畫」，畫面高低與位置就是旋律。'],
+      ['音 2-V-1', '能使用適當的音樂語彙，賞析不同時期與地域的音樂作品，探索音樂與文化的多元。', '以五聲音階、音程語彙賞析一首傳統民歌。'],
+    ]],
+    ['學習內容', [
+      ['音 E-V-4', '音樂元素，如：織度、曲式等。', '主旋律加一聲和聲，認識二聲部織度。'],
+      ['音 A-V-3', '相關音樂語彙，如織度、曲式等描述音樂元素之音樂術語，或相關之一般性用語。', '宮商角徵羽、簡譜、純四度、純五度、八度。'],
+      ['音 P-V-3', '音樂的跨領域應用*。', '音樂與水墨山水的結合。'],
+    ]],
+  ]],
+  ['藝術生活', [
+    ['學習表現', [
+      ['藝 1-V-2', '能理解各類藝術型態之創作原則、組合元素及表現方法。', '看水墨與音樂如何用「高低、濃淡、位置」組合。'],
+      ['藝 2-V-1', '能具備對各類藝術之美感經驗及鑑賞的能力。', '邊看山水邊聽畫，把視覺與聽覺的美感連在一起。'],
+      ['藝 3-V-1', '能認識文化資產，豐富藝術生活。', '水墨山水、五聲音階、傳統民歌《茉莉花》。'],
+    ]],
+    ['學習內容', [
+      ['藝 E-V-3', '音樂與科技媒體。', '用網頁與（選用的）攝影機把畫變成音樂。'],
+      ['藝 A-V-3', '音樂與音像藝術。', '畫面與聲音同步呈現。'],
+      ['藝 E-V-4', '音樂與跨領域展演創作*。', '可在課堂上邊畫邊聽畫，作簡單展演。'],
+    ]],
+  ]],
+];
+const SYL_SOURCE = '出處：十二年國民基本教育課程綱要 國民中小學暨普通型高級中等學校 藝術領域（民國107年10月），第五學習階段（普通型高中）。*為每科目超過2學分時建議增加之內容。對應僅供教學參考，非教育部認定。';
+let sylTab = 0;
+function renderSyllabus() {
+  const esc = t => t.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+  $('syl').innerHTML = `<div class="sylHead"><b>課綱對應</b><button id="sylClose" title="關閉 (Esc)">✕ 關閉</button></div>`
+    + `<div class="sylTabs">${SYLLABUS.map(([n], i) => `<button data-syl="${i}" class="${i === sylTab ? 'on' : ''}">${n}</button>`).join('')}</div>`
+    + SYLLABUS[sylTab][1].map(([group, rows]) => `<h3>${group}</h3>` + rows.map(([code, text, how]) => `<div class="sylRow"><b>${esc(code)}</b> ${esc(text)}<div class="how">本範例：${esc(how)}</div></div>`).join('')).join('')
+    + `<p class="sylSrc">${esc(SYL_SOURCE)}</p>`;
+  $('sylClose').onclick = () => toggleSyllabus(false);
+  $('syl').querySelectorAll('[data-syl]').forEach(b => b.onclick = () => { sylTab = +b.dataset.syl; renderSyllabus(); });
+}
+function toggleSyllabus(open = $('syl').hidden) {
+  if (open && !picture?.example) return;
+  $('syl').hidden = !open; if (!open) return;
+  if (narrow()) { $('syl').style.top = '8px'; $('syl').style.bottom = '8px'; $('syl').style.maxHeight = 'none'; $('syl').style.height = 'auto'; }
+  else { const top = $('tools').offsetHeight + 20; $('syl').style.top = top + 'px'; $('syl').style.maxHeight = (H - top - $('bar').offsetHeight - 28) + 'px'; }
+  renderSyllabus();
+}
+/* ---------- 聽畫 ---------- */
+function toggleScan() {
+  if (scan) { scan = null; return; }
+  if (!strokes.length && !picture) { flash('先畫幾筆或匯入圖片，再來聽畫。'); return; }
+  releasePens();
+  const r = picture?.rect, start = r ? r.x : 0, width = r ? r.w : W;
+  scan = { x:start, start, end:start + width, index:-1, held:new Set() };
+}
+function updateScan(dt) {
+  if (!scan) return;
+  scan.x += (scan.end - scan.start) / (PACES[pace][1] * (picture?.span || 1)) * dt;
+  // 以固定間距取樣成音點：長筆畫會奏出一串旋律
+  const step = (scan.end - scan.start) / (picture ? picture.steps || 56 : 24);   // 山水範例另有拍數
+  const index = Math.floor((Math.min(scan.x, scan.end - 1) - scan.start) / step);
+  if (index !== scan.index) {
+    scan.index = index;
+    const x = scan.start + (index + .5) * step, used = new Set();
+    if (picture) {
+      const found = columnNotes(x - step / 2, step), held = new Set();
+      for (const c of found) {
+        held.add(c.i);
+        if (scan.held.has(c.i) && index % 2) continue;       // 延續的線條隔拍再撥，留出呼吸
+        const p = { x, y:picture.rect.y + (c.i + .5) / NOTES.length * picture.rect.h };
+        used.add(noteAt(p.y)[1]); play(p, Math.min(1, c.value * 1.3) * .7); ripple(p, c.rgb);
+      }
+      scan.held = held;
+    }
+    for (const s of strokes) {
+      let hit = null;
+      if (s.stamp) { if (Math.abs(s.points[0].x - x) <= step / 2) hit = s.points[0]; }
+      else for (let i = 1; i < s.points.length && !hit; i++) { const a = s.points[i - 1], b = s.points[i]; if ((a.x - x) * (b.x - x) <= 0 && a.x !== b.x) hit = { x, y:a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x) }; }
+      if (hit && !used.has(noteAt(hit.y)[1]) && used.size < 4) { used.add(noteAt(hit.y)[1]); s.shake = 1; play(hit, .35); ripple(hit, rgbOf(s)); }
+    }
+  }
+  if (scan.x >= scan.end) scan = null;
+}
+
+/* ---------- 滑鼠 ---------- */
+const mouse = { pen:null, last:null };
+canvas.addEventListener('pointerdown', e => { initAudio(); canvas.setPointerCapture(e.pointerId); scan = null; penDown(mouse, { x:e.clientX, y:e.clientY }); });
+canvas.addEventListener('pointermove', e => { const p = { x:e.clientX, y:e.clientY }; if (mouse.pen) penMove(mouse, p); else if (mouse.last) sweep(mouse.last, p); mouse.last = p; });
+for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => penUp(mouse));
+
+/* ---------- 手部追蹤 ---------- */
+let video, landmarker, lastTime = -1;
+async function startCamera() {
+  const msg = $('msg');
+  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = '這裡無法使用攝影機。請改用 Chrome、Edge 或 Safari 開啟（本機版請點 start-ink.bat），或用滑鼠與觸控。'; return; }
+  try {
+    msg.textContent = '要求攝影機權限中…';
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ ideal:1280 }, height:{ ideal:720 } }, audio:false });
+    video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
+    msg.textContent = '研墨中（載入手部追蹤模型）…';
+    const { HandLandmarker, FilesetResolver } = await import(VISION + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
+    const make = delegate => HandLandmarker.createFromOptions(files, { baseOptions:{ modelAssetPath:MODEL, delegate }, runningMode:'VIDEO', numHands:2 });
+    landmarker = await make('GPU').catch(() => make('CPU'));
+    enter();
+  } catch (err) {
+    console.error(err); video?.srcObject?.getTracks().forEach(t => t.stop()); video = null;
+    msg.textContent = { NotAllowedError:'攝影機權限被拒絕，請允許後重試。', NotFoundError:'找不到攝影機。', NotReadableError:'攝影機被其他程式占用。' }[err.name] || '啟動失敗：' + err.message;
+  }
+}
+function videoRect() { const k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k; return { x:(W - w) / 2, y:(H - h) / 2, w, h }; }
+function detect(now) {
+  if (!landmarker || !video || video.readyState < 2 || video.currentTime === lastTime) return;
+  lastTime = video.currentTime;
+  const r = videoRect();
+  updateHands(GestureUI.filter(landmarker.detectForVideo(video, now).landmarks.map(l => l.map(p => ({ x:r.x + (1 - p.x) * r.w, y:r.y + p.y * r.h }))), now), now);
+}
+function updateHands(found, now) {
+  const free = new Set(hands);
+  for (const pts of found) {
+    let h = null, best = 320 * S;
+    for (const o of free) { const d = dist(o.pts[0], pts[0]); if (d < best) { best = d; h = o; } }
+    if (h) {
+      free.delete(h); const prev = h.pts;
+      h.pts = pts.map((p, i) => { const a = Math.min(1, .3 + dist(p, prev[i]) / (70 * S)); return { x:prev[i].x + (p.x - prev[i].x) * a, y:prev[i].y + (p.y - prev[i].y) * a }; });
+      h.prev = prev;
+    } else { h = { pts, prev:pts, pinch:false, fistFrames:0, pen:null, age:0 }; hands.push(h); }
+    h.seen = now; h.age++; gesture(h);
+  }
+  for (const h of [...hands]) if (now - h.seen > 300) { penUp(h); hands.splice(hands.indexOf(h), 1); }
+}
+function gesture(h) {
+  const p = h.pts, palm = dist(p[0], p[9]) || 1;
+  const curled = [8, 12, 16, 20].filter(i => dist(p[0], p[i]) < palm * 1.15).length;
+  h.fistFrames = curled === 4 ? h.fistFrames + 1 : 0;
+  const was = h.pinch, gap = dist(p[4], p[8]) / palm;
+  h.pinch = curled < 4 && (was ? gap < .48 : gap < .28 && h.age > 2);
+  h.point = { x:(p[4].x + p[8].x) / 2, y:(p[4].y + p[8].y) / 2 };
+  if (h.pinch && !was) { scan = null; penDown(h, h.point); }
+  else if (h.pinch) penMove(h, h.point);
+  else if (was) penUp(h);
+  else if (curled < 4) sweep(h.prev[8], p[8]);
+}
+
+/* ---------- 畫面 ---------- */
+let noticeUntil = 0, notice = '';
+function flash(text) { notice = text; noticeUntil = performance.now() + 2500; }
+function drawSeal(c, x, y, size) {
+  c.save(); c.translate(x, y); c.rotate(-.03);
+  c.fillStyle = '#a8261c'; c.fillRect(0, 0, size, size);
+  c.fillStyle = '#f4ead8'; c.font = `${size * .38}px "DFKai-SB","KaiTi",serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  [['水', .72, .28], ['墨', .72, .72], ['弦', .28, .28], ['琴', .28, .72]].forEach(([ch, u, v]) => c.fillText(ch, size * u, size * v));
+  c.restore();
+}
+function save() {
+  releasePens();
+  const out = document.createElement('canvas'); out.width = paper.width; out.height = paper.height;
+  const c = out.getContext('2d'), k = out.width / W; c.drawImage(paper, 0, 0);
+  if (picture) { const r = picture.rect; c.drawImage(picture.bitmap, r.x * k, r.y * k, r.w * k, r.h * k); }
+  c.drawImage(ink, 0, 0);
+  c.scale(k, k); drawSeal(c, W - 100 * S - 20, H - 100 * S - 40, 78 * S);
+  out.toBlob(blob => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ink-strings-${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  flash('已蓋印，圖片存到下載資料夾。');
+}
+function resize() {
+  const ow = W, oh = H, dpr = Math.min(devicePixelRatio || 1, +query.get('dpr') || 2);
+  releasePens();
+  W = innerWidth; H = innerHeight; S = Math.max(.6, Math.hypot(W, H) / 1700);
+  for (const c of [canvas, paper, ink]) { c.width = W * dpr; c.height = H * dpr; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); }
+  if (ow && oh) for (const s of strokes) for (const p of s.points) { p.x *= W / ow; p.y *= H / oh; delete p.d; }
+  grains.clear(); for (const s of strokes) s.spots = null; makePaper(); repaint(); scan = null; fitPicture();
+  if (running) syncChrome();
+}
+let prevT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - prevT) / 1000); prevT = now;
+  try { detect(now); } catch (err) { console.error(err); }
+  updateScan(dt);
+  updateBleed(dt);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(paper, 0, 0, W, H);
+  if (picture) { const r = picture.rect; ctx.drawImage(picture.bitmap, r.x, r.y, r.w, r.h); ctx.strokeStyle = 'rgba(60,45,35,.45)'; ctx.lineWidth = 1; ctx.strokeRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8); }
+  if (showCam && video?.videoWidth) {                       // 淡墨般的鏡中影
+    const r = videoRect(); ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .27; ctx.filter = 'grayscale(1) contrast(1.35) brightness(1.15)';
+    ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, W - r.x - r.w, r.y, r.w, r.h); ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(ink, 0, 0, W, H);
+  if (washing > 0) { ictx.save(); ictx.globalCompositeOperation = 'destination-out'; ictx.fillStyle = 'rgba(0,0,0,.09)'; ictx.fillRect(0, 0, W, H); ictx.restore(); washing -= dt; if (washing <= 0) repaint(); }
+  for (const s of strokes) {                                // 撥動時墨影震顫
+    if (s.shake <= .02) continue;
+    s.shake *= Math.exp(-3 * dt);
+    const off = Math.sin(now / 22) * 11 * s.shake * S;
+    ctx.strokeStyle = `rgba(${rgbOf(s)},${s.shake * .4})`; ctx.lineWidth = 3 * S; ctx.beginPath();
+    if (s.stamp) ctx.arc(s.points[0].x, s.points[0].y, reach(s) + 4 + off, 0, 7);
+    else s.points.forEach((p, i) => { const w = off * Math.sin(Math.PI * i / Math.max(1, s.points.length - 1)); i ? ctx.lineTo(p.x + w, p.y + w) : ctx.moveTo(p.x + w, p.y + w); });
+    ctx.stroke();
+  }
+  for (let i = clouds.length - 1; i >= 0; i--) {
+    const c = clouds[i]; c.life -= dt * .42; if (c.life <= 0) { clouds.splice(i, 1); continue; }
+    const age = 1 - c.life, size = (40 + Math.sqrt(age) * 170) * c.size * (.5 + wetness * .5);
+    bloom(ctx, c.rgb, c.x, c.y + age * 14, size, c.turn + age * .5, c.life * c.life * .5);
+    bloom(ctx, c.rgb, c.x + Math.cos(c.turn) * size * .18, c.y + Math.sin(c.turn) * size * .18, size * .55, -c.turn - age, c.life * .3);
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i]; r.life -= dt * .9; if (r.life <= 0) { ripples.splice(i, 1); continue; }
+    ctx.strokeStyle = `rgba(${r.rgb},${r.life * .45})`; ctx.lineWidth = 1.5;
+    for (const k of [1, .6]) { ctx.beginPath(); ctx.arc(r.x, r.y, (1 - r.life) * 90 * S * k + 4, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = `rgba(40,30,25,${r.life})`; ctx.font = `${Math.round(30 * S)}px "DFKai-SB","KaiTi",serif`; ctx.textAlign = 'center'; ctx.fillText(r.name, r.x, r.y - 28 * S - (1 - r.life) * 40);
+  }
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.life -= dt * 1.4; if (d.life <= 0) { drops.splice(i, 1); continue; }
+    d.vx *= Math.exp(-4 * dt); d.vy = d.vy * Math.exp(-4 * dt) + 90 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    ctx.fillStyle = `rgba(${d.rgb},${d.life * .7})`; ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (.4 + d.life), 0, 7); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const o of [...hands, mouse]) {                       // 竹葉預覽
+    const s = o.pen;
+    if (s?.tool !== 'bamboo' || s.points.length < 2) continue;
+    leafPath(ctx, s.points[0], s.points[1], leafWidth(s)); ctx.fillStyle = `rgba(${INKS[s.ink].rgb},.3)`; ctx.fill();
+  }
+  if (scan) { const g = ctx.createLinearGradient(scan.x - 70, 0, scan.x, 0); g.addColorStop(0, 'rgba(168,38,28,0)'); g.addColorStop(1, 'rgba(168,38,28,.28)'); ctx.fillStyle = g; ctx.fillRect(scan.x - 70, 0, 70, H); }
+  { const on = !!picture?.example; if ($('bSyl').hidden === on) { $('bSyl').hidden = !on; if (!on) { $('syl').hidden = true; lessonOpen = false; $('bLesson').hidden = true; } fitPicture(); } }
+  if (picture?.example) drawLesson(ctx);                    // 音樂課：簡譜、五聲名與音程
+  for (const h of hands) {
+    ctx.strokeStyle = 'rgba(60,45,35,.28)'; ctx.lineWidth = 3; ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(h.pts[a].x, h.pts[a].y); ctx.lineTo(h.pts[b].x, h.pts[b].y); }
+    ctx.stroke();
+    const p = h.pinch ? h.point : h.pts[8];
+    const radius = tool === 'erase' ? 16 * S * size : h.pinch ? Math.max(4, (BASE[tool] || 20) * S * size / 2) : 13 * S;
+    ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, 7); ctx.strokeStyle = '#a8261c'; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  const fists = hands.filter(h => h.fistFrames >= 3).length;
+  clearHold = fists === 2 && strokes.length ? clearHold + dt : 0;
+  if (clearHold > 0) { ctx.beginPath(); ctx.arc(W / 2, H / 2, 46 * S, -1.57, -1.57 + 6.28 * Math.min(1, clearHold / 1.2)); ctx.strokeStyle = '#2a2520'; ctx.lineWidth = 7; ctx.stroke(); if (clearHold >= 1.2) { wash(); clearHold = 0; } }
+  if (running) $('info').textContent = now < noticeUntil ? notice : `${picture?.name ? picture.name + '　' : ''}${strokes.length} 筆` + (narrow() ? '' : `　${video ? `手 ${hands.length}` : '拖曳作畫，滑過墨跡撥音'}`);
+  $('bPlay').textContent = scan ? (narrow() ? '■ 停止' : '■ 停止 (P)') : (narrow() ? '♪ 聽畫' : '♪ 聽畫 (P)');
+}
+
+/* ---------- 介面 ---------- */
+$('tools').innerHTML = TOOLS.map(([id, name, key]) => `<button data-tool="${id}" title="${name} (${key.toUpperCase()})">${name}</button>`).join('')
+  + '<span class="sep"></span><label>粗細 <input id="size" type="range" min="0.1" max="3" step="0.05" value="1"><span id="dot">1</span></label><label>暈染 <input id="wet" type="range" min="0" max="2" step="0.1" value="1"><span id="wetDot">1.0</span></label><span class="sep"></span>'
+  + INKS.map((c, i) => `<button class="sw" data-ink="${i}" style="background:rgba(${c.rgb},${Math.max(.5, c.alpha)})" title="${c.name} (${i + 1})" aria-label="${c.name}"></button>`).join('');
+function setInk(i) { current = i; document.querySelectorAll('[data-ink]').forEach(b => b.classList.toggle('on', +b.dataset.ink === i)); }
+function setTool(id) { releasePens(); tool = id; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === id)); }
+function setSize(v) { size = Math.round(Math.max(.1, Math.min(3, v)) * 100) / 100; $('size').value = size; $('dot').textContent = String(size); }
+$('wet').oninput = e => { wetness = +e.target.value; $('wetDot').textContent = wetness.toFixed(1); };
+$('wet').onchange = e => e.target.blur();
+function cycleTimbre() { timbre = (timbre + 1) % TIMBRES.length; $('bTone').textContent = narrow() ? TIMBRES[timbre] : `音色：${TIMBRES[timbre]} (H)`; if (running) play({ x:W / 2, y:H / 2 }, .6); }
+function cyclePaper() { paperKind = (paperKind + 1) % PAPERS.length; $('bPaper').textContent = narrow() ? PAPERS[paperKind] : `紙：${PAPERS[paperKind]} (G)`; makePaper(); }
+$('bPaper').onclick = e => { cyclePaper(); e.currentTarget.blur(); };
+$('bTone').onclick = e => { initAudio(); cycleTimbre(); e.currentTarget.blur(); };
+$('size').oninput = e => setSize(+e.target.value);
+$('size').onchange = e => e.target.blur();
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { setTool(b.dataset.tool); b.blur(); });
+function syncChrome() { if (!$('bPaper')) return; $('bPaper').textContent = narrow() ? PAPERS[paperKind] : `紙：${PAPERS[paperKind]} (G)`; $('bTone').textContent = narrow() ? TIMBRES[timbre] : `音色：${TIMBRES[timbre]} (H)`; $('bPace').textContent = (narrow() ? '' : '速度：') + PACES[pace][0]; }
+function enter() { running = true; $('start').style.display = 'none'; $('bar').style.display = $('tools').style.display = 'flex'; syncChrome(); }
+const pickImage = () => { initAudio(); $('file').value = ''; $('file').click(); };
+$('file').onchange = e => loadImage(e.target.files[0]);
+$('goImage').onclick = $('bImage').onclick = e => { e.currentTarget.blur(); pickImage(); };
+$('bRemove').onclick = removeImage;
+$('bSyl').onclick = e => { toggleSyllabus(); e.currentTarget.blur(); };
+$('bLesson').onclick = e => { lessonOpen = !lessonOpen; e.currentTarget.blur(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('syl').hidden) toggleSyllabus(false); else if (lessonOpen) lessonOpen = false; } });
+$('goExample').onclick = $('bExample').onclick = e => { e.currentTarget.blur(); initAudio(); loadExample(); };
+$('bPace').onclick = e => { pace = (pace + 1) % PACES.length; e.currentTarget.textContent = (narrow() ? '' : '速度：') + PACES[pace][0]; e.currentTarget.blur(); };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); initAudio(); loadImage(e.dataTransfer.files[0]); });
+const actions = { h:() => cycleTimbre(), g:cyclePaper, o:pickImage, y:() => { initAudio(); loadExample(); }, ...Object.fromEntries(INKS.map((_, i) => [i + 1, () => setInk(i)])),
+  ...Object.fromEntries(TOOLS.map(([id, , key]) => [key, () => setTool(id)])), '[':() => setSize(size - (size > .4 ? .2 : .05)), ']':() => setSize(size + (size >= .4 ? .2 : .05)), p:toggleScan, z:undo, c:wash, v:() => showCam = !showCam };
+addEventListener('keydown', e => { if (running && !e.ctrlKey && !e.metaKey && !e.repeat) actions[e.key.toLowerCase()]?.(); });
+document.querySelectorAll('[data-ink]').forEach(b => b.onclick = () => { setInk(+b.dataset.ink); b.blur(); });
+for (const [id, fn] of [['bPlay', toggleScan], ['bUndo', undo], ['bClear', wash], ['bCam', actions.v], ['bSave', save]]) $(id).onclick = e => { fn(); e.currentTarget.blur(); };
+$('goCam').onclick = async e => { const b = e.currentTarget; b.disabled = true; initAudio(); await startCamera(); b.disabled = false; };
+$('goMouse').onclick = () => { initAudio(); enter(); };
+GestureUI.config({ audio:() => ac });
+addEventListener('resize', resize); resize(); setInk(0); setTool('brush'); requestAnimationFrame(frame);
+if (location.hostname === 'localhost' && query.has('test')) window.__ink = { cyclePaper, paintTail, repaint, clouds, play, initAudio, get voices() { return voices; }, cycleTimbre, inkData:() => ictx, setTool, setSize, setInk, undo, mouse, penDown, penMove, penUp, history, strokes, hands, updateHands, loadImage, columnNotes, sweep, ripples, get scan() { return scan; }, get picture() { return picture; }, loadExample, exampleBeats, EXAMPLES, NOTES, noteAt, toggleScan, analyse, setPace:i => { pace = i; } };
+</script>
+</body>
+</html>

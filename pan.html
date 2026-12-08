@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水墨手碟</title>
+<meta name="description" content="對著攝影機在空中敲擊，彈奏一座水墨手碟。">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#efe7d6; color:#2a2520;
+    font-family:"DFKai-SB", "BiauKai", "KaiTi", "Noto Serif TC", serif; }
+  [hidden] { display:none !important; }
+  canvas#c { display:block; width:100vw; height:100vh; height:100dvh; touch-action:none; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#efe7d6ee; }
+  .card { width:min(540px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; text-align:center; }
+  h1 { font-size:44px; letter-spacing:.3em; margin:0 0 14px; font-weight:400; }
+  ul { text-align:left; line-height:2; font-size:17px; padding-left:22px; }
+  button, a.btn, label.box { font:inherit; font-size:15px; color:#2a2520; background:#f7f1e4cc; border:1.5px solid #2a252088;
+    border-radius:4px; padding:7px 14px; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { background:#fff; }
+  button.on { background:#2a2520; color:#f7f1e4; }
+  #msg { min-height:1.5em; color:#a5281e; white-space:pre-line; }
+  #bar { position:fixed; left:12px; right:12px; bottom:12px; display:none; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; }
+  #top { position:fixed; left:16px; right:16px; top:12px; display:none; justify-content:space-between; gap:12px; font-size:15px; pointer-events:none; }
+  label.box { display:flex; align-items:center; gap:8px; cursor:default; padding:4px 12px; }
+  input[type=range] { width:100px; accent-color:#2a2520; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="水墨手碟演奏區"></canvas>
+<div id="start"><div class="card">
+  <h1>水墨手碟</h1>
+  <ul>
+    <li><b>敲擊</b>：手掌對著鏡頭，食指、中指或拇指在音區上<b>向下輕點</b>。點得越快，聲音越亮。</li>
+    <li><b>拍邊</b>：敲碟子外緣，發出清脆的拍擊聲。</li>
+    <li><b>止音</b>：雙手握拳停一下，所有餘音收住。</li>
+    <li><b>疊奏</b>：按「錄一段」彈一句，再按一次便循環播放，可以一層層往上疊。</li>
+    <li><b>手勢選單</b>：攝影機開啟後，食指停在按鈕上約 1 秒，或對著按鈕捏合即可點選；右側「手勢選單」有放大版按鈕，也能換樂器。</li>
+  </ul>
+  <p><button id="goCam">啟動攝影機</button> <button id="goMouse">用滑鼠或觸控</button></p>
+  <p><a class="btn" href="index.html">空中弦琴</a> <a class="btn" href="ink.html">水墨弦琴</a> <a class="btn" href="abstract.html">點線面交響</a></p>
+  <p style="font-size:14px">建議戴耳機或接喇叭。攝影機影像只在你的裝置上處理，不會上傳。</p>
+  <div id="msg" role="status"></div>
+</div></div>
+<div id="top"><span id="info"></span><span id="loopInfo"></span></div>
+<div id="bar">
+  <button id="bScale">調式：D 小調 (S)</button>
+  <button id="bMode">彈法：敲擊 (M)</button>
+  <label class="box">靈敏度 <input id="sense" aria-label="靈敏度" type="range" min="1" max="10" value="6"></label>
+  <button id="bLoop">錄一段 (L)</button>
+  <button id="bClear">清除循環 (C)</button>
+  <button id="bDemo">聽示範 (D)</button>
+  <button id="bCam">鏡中影 (V)</button>
+  <a class="btn" href="ink.html">水墨弦琴</a>
+  <a class="btn" href="index.html">空中弦琴</a>
+  <a class="btn" href="abstract.html">點線面交響</a>
+</div>
+
+<script src="gesture.js"></script>
+<script type="module">
+const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const paper = document.createElement('canvas'), body = document.createElement('canvas'), trace = document.createElement('canvas');
+const pctx = paper.getContext('2d'), bctx = body.getContext('2d'), tctx = trace.getContext('2d');
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const TIPS = [4, 8, 12];
+// 第一個音是中央的「叮」，其餘由低到高左右交錯
+const SCALES = [
+  { name:'D 小調', notes:[50,57,58,60,62,64,65,67,69] },
+  { name:'五聲宮調', notes:[50,57,59,62,64,66,69,71,74] },
+  { name:'敘事異域', notes:[50,57,58,61,62,64,65,67,69] }
+];
+const NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const label = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+let W = 0, H = 0, scale = 0, mode = 'tap', running = false, showCam = true, damping = 0;
+let pan = { x:0, y:0, r:1 }, fields = [];
+const hands = [], rings = [], blooms = [], drops = [];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------- 版面 ---------- */
+function layout() {
+  const top = 40, bottom = running ? ($('bar').offsetHeight || 60) + 24 : 24;
+  const r = Math.max(90, Math.min(W * .46, (H - top - bottom) * .485));
+  pan = { x:W / 2, y:top + (H - top - bottom) / 2, r };
+  const notes = SCALES[scale].notes;
+  // 角度以畫面座標計（90 度為正下方，最靠近演奏者）
+  const angles = [112, 68, 156, 24, 200, 340, 245, 295];
+  fields = [{ i:0, midi:notes[0], x:pan.x, y:pan.y, rx:r * .27, ry:r * .25, turn:0 }];
+  angles.forEach((deg, k) => {
+    const a = deg * Math.PI / 180, size = r * (.215 - k * .0085);
+    fields.push({ i:k + 1, midi:notes[k + 1], x:pan.x + Math.cos(a) * r * .63, y:pan.y + Math.sin(a) * r * .63, rx:size, ry:size * .82, turn:a + Math.PI / 2 });
+  });
+  for (const f of fields) f.glow = 0;
+}
+// 回傳 p 所在的音區；'rim' 為外緣拍擊區；null 為碟外
+function zoneAt(p) {
+  let best = null, score = 1.22;                       // 略放寬，空中敲擊較難精準
+  for (const f of fields) {
+    const c = Math.cos(-f.turn), s = Math.sin(-f.turn), dx = p.x - f.x, dy = p.y - f.y;
+    const d = Math.hypot((dx * c - dy * s) / f.rx, (dx * s + dy * c) / f.ry);
+    if (d < score) { score = d; best = f; }
+  }
+  if (best) return best;
+  const d = dist(p, pan) / pan.r;
+  return d > .84 && d < 1.14 ? 'rim' : null;
+}
+
+/* ---------- 紙與墨 ---------- */
+function blot(c, x, y, radius, rgb, alpha) {
+  const g = c.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, `rgba(${rgb},${alpha})`); g.addColorStop(.6, `rgba(${rgb},${alpha * .6})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, radius, 0, 7); c.fill();
+}
+// 帶飛白的毛筆圓弧
+function brushArc(c, cx, cy, rx, ry, turn, from, to, width, alpha, seed) {
+  const r = rng(seed), hairs = Math.max(6, Math.round(width * 1.3));
+  c.save(); c.translate(cx, cy); c.rotate(turn); c.lineCap = 'round';
+  for (let k = 0; k < hairs; k++) {
+    const off = (k / (hairs - 1) - .5) * width, a0 = from + r() * .22, a1 = to - r() * .3, phase = r() * 6.3;
+    c.strokeStyle = `rgba(24,19,16,${alpha * (.18 + r() * .5)})`; c.lineWidth = .5 + r() * width / hairs * 1.7; c.beginPath();
+    for (let n = 0; n <= 90; n++) {
+      const u = n / 90, a = a0 + (a1 - a0) * u, swell = .55 + .45 * Math.sin(u * Math.PI), wob = Math.sin(a * 5 + phase) * width * .035;
+      const x = Math.cos(a) * (rx + off * swell + wob), y = Math.sin(a) * (ry + off * swell + wob);
+      n ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+function makePaper() {
+  const r = rng(7);
+  pctx.fillStyle = '#f1e9d8'; pctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) blot(pctx, r() * W, r() * H, 40 + r() * 170, r() < .5 ? '150,120,80' : '255,251,238', .05 + r() * .07);
+  for (let i = 0; i < W * H / 240; i++) {
+    const x = r() * W, y = r() * H, a = r() * Math.PI, l = 2 + r() * 13;
+    pctx.strokeStyle = r() < .5 ? `rgba(150,125,90,${.04 + r() * .1})` : `rgba(255,255,250,${.15 + r() * .3})`;
+    pctx.lineWidth = .4 + r() * .6; pctx.beginPath(); pctx.moveTo(x, y); pctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); pctx.stroke();
+  }
+  // 遠山
+  for (let layer = 0; layer < 3; layer++) {
+    const base = H * (.2 + layer * .07);
+    for (let x = -40; x < W + 40; x += 7) {
+      const side = Math.pow(Math.abs(x / W - .5) * 2, 1.4);
+      const top = base - side * H * (.17 - layer * .03) * (.55 + .45 * Math.sin(x / (97 - layer * 21) + layer * 2) * Math.sin(x / 41 + layer));
+      for (let y = top; y < top + 70; y += 9) blot(pctx, x, y, 11, '58,60,62', side * .06 * (1 - (y - top) / 75));
+    }
+  }
+  const g = pctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+  g.addColorStop(0, 'rgba(120,90,50,0)'); g.addColorStop(1, 'rgba(120,90,50,.24)');
+  pctx.fillStyle = g; pctx.fillRect(0, 0, W, H);
+}
+// 碟身：墨染鋼面、音窩與毛筆輪廓
+function makeBody() {
+  const r = rng(23), { x, y, r:R } = pan;
+  bctx.clearRect(0, 0, W, H);
+  blot(bctx, x, y + R * .12, R * 1.24, '40,32,26', .3);
+  let g = bctx.createRadialGradient(x - R * .3, y - R * .38, R * .06, x, y, R);
+  g.addColorStop(0, 'rgba(150,146,138,.9)'); g.addColorStop(.45, 'rgba(92,90,87,.93)'); g.addColorStop(.85, 'rgba(52,50,50,.95)'); g.addColorStop(1, 'rgba(30,27,26,.96)');
+  bctx.fillStyle = g; bctx.beginPath(); bctx.arc(x, y, R, 0, 7); bctx.fill();
+  bctx.save(); bctx.beginPath(); bctx.arc(x, y, R, 0, 7); bctx.clip();
+  for (let i = 0; i < 230; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * R; blot(bctx, x + Math.cos(a) * d, y + Math.sin(a) * d, R * (.025 + r() * r() * .19), r() < .55 ? '22,20,22' : '196,188,170', .05 + r() * .13); }
+  for (let i = 0; i < 2600; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * R; bctx.fillStyle = r() < .5 ? `rgba(15,12,10,${r() * .3})` : `rgba(235,228,210,${r() * .22})`; bctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, .8 + r() * 1.6, .8 + r() * 1.6); }
+  for (let k = 0; k < 26; k++) { bctx.strokeStyle = `rgba(235,226,205,${.015 + r() * .035})`; bctx.lineWidth = .6; bctx.beginPath(); bctx.arc(x, y, R * (.12 + r() * .86), r() * 6.3, r() * 6.3 + 2 + r() * 3); bctx.stroke(); }
+  bctx.restore();
+  brushArc(bctx, x, y, R, R, 0, -2.2, 4.25, R * .05, 1, 3);
+  brushArc(bctx, x, y, R * .965, R * .965, 0, .3, 3.4, R * .016, .7, 5);
+  brushArc(bctx, x, y, R * .865, R * .865, 0, 2.4, 7.9, R * .008, .45, 9);
+  for (const f of fields) {
+    bctx.save(); bctx.translate(f.x, f.y); bctx.rotate(f.turn);
+    g = bctx.createRadialGradient(-f.rx * .25, -f.ry * .3, f.rx * .08, 0, 0, f.rx);
+    g.addColorStop(0, 'rgba(214,205,186,.62)'); g.addColorStop(.62, 'rgba(142,136,125,.4)'); g.addColorStop(1, 'rgba(18,15,14,.45)');
+    bctx.fillStyle = g; bctx.beginPath(); bctx.ellipse(0, 0, f.rx, f.ry, 0, 0, 7); bctx.fill();
+    const dx = f.rx * (f.i ? .43 : .36), dy = f.ry * (f.i ? .43 : .36);
+    g = bctx.createRadialGradient(dx * .3, dy * .35, 1, 0, 0, dx);
+    g.addColorStop(0, f.i ? 'rgba(28,24,22,.75)' : 'rgba(222,212,190,.75)'); g.addColorStop(1, f.i ? 'rgba(120,114,104,.55)' : 'rgba(74,68,60,.6)');
+    bctx.fillStyle = g; bctx.beginPath(); bctx.ellipse(0, 0, dx, dy, 0, 0, 7); bctx.fill();
+    bctx.restore();
+    brushArc(bctx, f.x, f.y, f.rx, f.ry, f.turn, 1.5 + f.i, 7.3 + f.i, f.rx * .075, .95, 40 + f.i);
+    brushArc(bctx, f.x, f.y, dx, dy, f.turn, 3.8 + f.i, 8.6 + f.i, f.rx * .03, .7, 70 + f.i);
+  }
+  bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+  for (const f of fields) {
+    const size = Math.max(12, f.rx * .27);
+    bctx.font = `${size}px "DFKai-SB","KaiTi",serif`;
+    bctx.fillStyle = 'rgba(244,236,218,.95)'; bctx.shadowColor = 'rgba(0,0,0,.8)'; bctx.shadowBlur = 5;
+    bctx.fillText(label(f.midi), f.x, f.y + f.ry * .67);
+    if (W > 560) { bctx.font = `${size * .62}px sans-serif`; bctx.fillStyle = 'rgba(244,236,218,.55)'; bctx.fillText(String(f.i + 1), f.x, f.y - f.ry * .68); }
+    bctx.shadowBlur = 0;
+  }
+  // 朱印
+  const s = R * .15, sx = x + R * .84, sy = y + R * .74;
+  if (sx + s < W - 6) { bctx.fillStyle = '#a8261c'; bctx.fillRect(sx, sy, s, s); bctx.fillStyle = '#f4ead8'; bctx.font = `${s * .38}px "DFKai-SB","KaiTi",serif`;
+    [['水',.72,.28],['墨',.72,.72],['手',.28,.28],['碟',.28,.72]].forEach(([ch, u, v]) => bctx.fillText(ch, sx + s * u, sy + s * v)); }
+}
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [canvas, paper, body, trace]) { c.width = W * dpr; c.height = H * dpr; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); }
+  layout(); makePaper(); makeBody();
+}
+
+/* ---------- 手碟音色 ---------- */
+let ac, master, wet, noise;
+const voices = new Set();
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new AudioContext(); master = ac.createGain(); master.gain.value = .9;
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
+  master.connect(comp).connect(ac.destination);
+  const conv = ac.createConvolver(), n = Math.floor(ac.sampleRate * 3.4), ir = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { lp += .45 * (Math.random() * 2 - 1 - lp); d[i] = lp * Math.pow(1 - i / n, 2.8) * 1.5; } }
+  conv.buffer = ir; wet = ac.createGain(); wet.gain.value = .38; wet.connect(conv).connect(master);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+const freq = m => 440 * Math.pow(2, (m - 69) / 12);
+function track(node, gain, out) {
+  const v = { gain, node }; voices.add(v);
+  node.onended = () => { voices.delete(v); gain.disconnect(); out?.(); };
+}
+function partial(out, f, level, decay, t, attack = .006, bend = 0) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(f * (1 + bend), t); if (bend) o.frequency.exponentialRampToValueAtTime(f, t + .07);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, level), t + attack);
+  g.gain.exponentialRampToValueAtTime(.0001, t + decay);
+  o.connect(g).connect(out); o.start(t); o.stop(t + decay + .05); track(o, g);
+}
+function burst(out, t, centre, q, level, length) {
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; f.type = 'bandpass'; f.frequency.value = centre; f.Q.value = q;
+  g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(.0001, t + length);
+  s.connect(f).connect(g).connect(out); s.start(t, Math.random() * .5, length + .02); track(s, g);
+}
+function bus(side, t) {
+  const p = ac.createStereoPanner(); p.pan.value = clamp(side, -.7, .7); p.connect(master); p.connect(wet);
+  setTimeout(() => p.disconnect(), 9000); return p;
+}
+// 手碟的音區同時調出基音、八度與十二度，起音帶指尖的輕響與鋼面的瞬間泛音
+function strikeSound(f, power) {
+  if (!ac || voices.size > 150) return;
+  const t = ac.currentTime + .004, base = freq(f.midi), out = bus((f.x - pan.x) / pan.r, t), a = .1 + .26 * power, bright = .35 + .65 * power;
+  const long = clamp(5.4 - (f.midi - 50) * .09, 2.6, 5.4);
+  partial(out, base, a, long, t, .007, .006);
+  partial(out, base * 1.0028, a * .34, long * .82, t, .012);          // 緩慢拍音
+  partial(out, base * 2.003, a * .62 * bright, long * .66, t, .005, .004);
+  partial(out, base * 2.997, a * .38 * bright, long * .44, t, .005, .003);
+  partial(out, base * 4.16, a * .15 * bright * bright, .38, t, .002);
+  partial(out, base * 5.43, a * .1 * bright * bright, .18, t, .002);
+  burst(out, t, 2600 + power * 2200, 1.1, .05 + .13 * power, .035);
+  burst(out, t, base * 3, 9, .09 * power, .11);
+  if (f.i === 0) { partial(out, 73.4, a * .75, 1.5, t, .012, .05); burst(out, t, 150, 2.2, .22 * power, .16); }   // 中央音的腔體低鳴
+  for (const o of fields) {                                            // 同頻泛音的共鳴
+    if (o === f) continue;
+    const gap = ((o.midi - f.midi) % 12 + 12) % 12;
+    if (gap === 0 || gap === 7) partial(out, freq(o.midi), a * .055, long * .6, t + .02, .16);
+  }
+}
+function slapSound(p, power) {
+  if (!ac || voices.size > 150) return;
+  const t = ac.currentTime + .004, out = bus((p.x - pan.x) / pan.r, t);
+  burst(out, t, 1900 + Math.random() * 600, 2.4, .18 + .3 * power, .075);
+  burst(out, t, 5600, 1.5, .08 + .14 * power, .035);
+  partial(out, freq(fields[0].midi) * 4.05, .035 + .05 * power, .22, t, .002);
+  partial(out, 205, .06 + .1 * power, .13, t, .003, .2);
+}
+function dampAll() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  for (const v of voices) { v.gain.gain.cancelScheduledValues(t); v.gain.gain.setValueAtTime(Math.max(.0001, v.gain.gain.value), t); v.gain.gain.exponentialRampToValueAtTime(.0001, t + .18); try { v.node.stop(t + .2); } catch {} }
+}
+
+/* ---------- 敲擊 ---------- */
+const lastHit = new Map();
+// at: 敲擊位置；source: 'live' 現場、'loop' 循環、'demo' 示範
+function strike(zone, at, power, source = 'live') {
+  if (!zone) return false;
+  const now = performance.now(), key = source + (zone === 'rim' ? 'rim' : zone.i);
+  if (now - (lastHit.get(key) || 0) < 105) return false;
+  lastHit.set(key, now);
+  const rim = zone === 'rim', p = rim ? at : { x:zone.x, y:zone.y };
+  if (rim) slapSound(at, power); else { strikeSound(zone, power); zone.glow = Math.max(zone.glow, .45 + .55 * power); }
+  const ghost = source !== 'live', rgb = rim ? '60,48,40' : ghost ? '34,94,112' : zone.i === 0 ? '170,48,34' : '24,20,22';
+  rings.push({ x:p.x, y:p.y, r:rim ? 10 : zone.rx * .7, life:1, rgb, power });
+  if (!rim && blooms.length < 40) blooms.push({ x:p.x, y:p.y, rx:zone.rx, life:1, seed:Math.random() * 1e6 | 0, name:label(zone.midi), rgb });
+  for (let i = 0; i < 6 + power * 12 && drops.length < 260; i++) { const a = Math.random() * 6.3, v = 60 + Math.random() * 260 * power; drops.push({ x:at.x, y:at.y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, r:1 + Math.random() * 3, life:1, rgb }); }
+  // 碟外的紙上留一點墨
+  const a = Math.random() * 6.3, d = pan.r * (1.12 + Math.random() * .5);
+  blot(tctx, pan.x + Math.cos(a) * d * 1.25, pan.y + Math.sin(a) * d * .85, 4 + power * 20 * Math.random(), rgb, .1 + .14 * power);
+  if (source === 'live') record(rim ? 'rim' : zone.i, power, at);
+  return true;
+}
+
+/* ---------- 循環疊奏 ---------- */
+let loop = { state:'idle', start:0, length:0, events:[], cursor:0 };
+function record(id, power, at) {
+  if (loop.state === 'idle') return;
+  const now = performance.now(), rx = (at.x - pan.x) / pan.r, ry = (at.y - pan.y) / pan.r;
+  if (loop.state === 'armed') { loop.state = 'recording'; loop.start = now; }
+  if (loop.state === 'recording') loop.events.push({ t:now - loop.start, id, power, rx, ry });
+  else if (loop.state === 'playing') {                      // 疊奏：插到目前位置，下一輪才播
+    const t = (now - loop.start) % loop.length; let k = loop.events.findIndex(e => e.t > t); if (k < 0) k = loop.events.length;
+    loop.events.splice(k, 0, { t, id, power, rx, ry }); if (k <= loop.cursor) loop.cursor++;
+  }
+}
+function toggleLoop() {
+  if (loop.state === 'idle') loop = { state:'armed', start:0, length:0, events:[], cursor:0 };
+  else if (loop.state === 'armed') loop.state = 'idle';
+  else if (loop.state === 'recording') { loop.length = Math.max(800, performance.now() - loop.start); loop.start = performance.now(); loop.cursor = 0; loop.state = 'playing'; }
+  else clearLoop();
+}
+function clearLoop() { loop = { state:'idle', start:0, length:0, events:[], cursor:0 }; }
+function play(e, source) {
+  const at = { x:pan.x + e.rx * pan.r, y:pan.y + e.ry * pan.r };
+  strike(e.id === 'rim' ? 'rim' : fields[e.id], at, e.power, source);
+}
+function updateLoop(now) {
+  if (loop.state === 'recording' && now - loop.start > 30000) toggleLoop();
+  if (loop.state !== 'playing') return;
+  let t = now - loop.start;
+  if (t >= loop.length) { while (loop.cursor < loop.events.length) play(loop.events[loop.cursor++], 'loop'); loop.start += loop.length * Math.floor(t / loop.length); loop.cursor = 0; t = now - loop.start; }
+  while (loop.cursor < loop.events.length && loop.events[loop.cursor].t <= t) play(loop.events[loop.cursor++], 'loop');
+}
+// 示範樂句：[拍點, 音區, 力度]
+const DEMO = [[0,0,.8],[1,1,.45],[1.5,3,.4],[2,5,.6],[3,'rim',.35],[3.5,4,.4],[4,0,.7],[5,2,.45],[5.5,4,.4],[6,6,.6],[7,'rim',.35],[7.5,5,.4],
+  [8,0,.8],[8.5,3,.4],[9,5,.5],[9.5,7,.5],[10,8,.7],[11,6,.45],[11.5,'rim',.3],[12,0,.7],[12.5,4,.4],[13,5,.5],[13.5,3,.4],[14,1,.55],[15,'rim',.3],[15.5,2,.35],[16,0,.9],[16,5,.5],[16,8,.45]];
+let demo = null;
+function toggleDemo() { demo = demo ? null : { start:performance.now() + 150, cursor:0 }; $('bDemo').classList.toggle('on', !!demo); }
+function updateDemo(now) {
+  if (!demo) return;
+  const beat = (now - demo.start) / 340;
+  while (demo.cursor < DEMO.length && DEMO[demo.cursor][0] <= beat) {
+    const [, id, power] = DEMO[demo.cursor++];
+    play({ id, power, rx:id === 'rim' ? (demo.cursor % 2 ? .72 : -.72) : (fields[id].x - pan.x) / pan.r, ry:id === 'rim' ? .66 : (fields[id].y - pan.y) / pan.r }, 'demo');
+  }
+  if (demo.cursor >= DEMO.length) toggleDemo();
+}
+
+/* ---------- 手部追蹤 ---------- */
+let video, landmarker, lastTime = -1;
+async function startCamera() {
+  const msg = $('msg');
+  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = '這裡無法使用攝影機。請用 Chrome 或 Edge 以 https 網址開啟，或改用滑鼠與觸控。'; return; }
+  try {
+    msg.textContent = '要求攝影機權限中…';
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ ideal:960 }, height:{ ideal:540 }, frameRate:{ ideal:60 } }, audio:false });
+    video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
+    msg.textContent = '研墨中（載入手部追蹤模型）…';
+    const { HandLandmarker, FilesetResolver } = await import(VISION + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
+    const make = delegate => HandLandmarker.createFromOptions(files, { baseOptions:{ modelAssetPath:MODEL, delegate }, runningMode:'VIDEO', numHands:2 });
+    landmarker = await make('GPU').catch(() => make('CPU'));
+    enter();
+  } catch (err) {
+    console.error(err); video?.srcObject?.getTracks().forEach(t => t.stop()); video = null;
+    msg.textContent = { NotAllowedError:'攝影機權限被拒絕，請允許後重試。', NotFoundError:'找不到攝影機。', NotReadableError:'攝影機被其他程式占用。' }[err.name] || '啟動失敗，請檢查網路後重試。';
+  }
+}
+function videoRect() { const k = Math.max(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k; return { x:(W - w) / 2, y:(H - h) / 2, w, h }; }
+function detect(now) {
+  if (!landmarker || !video || video.readyState < 2 || video.currentTime === lastTime) return;
+  lastTime = video.currentTime;
+  const r = videoRect();
+  updateHands(GestureUI.filter(landmarker.detectForVideo(video, now).landmarks.map(l => l.map(p => ({ x:r.x + (1 - p.x) * r.w, y:r.y + p.y * r.h }))), now), now);
+}
+function updateHands(found, now) {
+  const free = new Set(hands);
+  for (const pts of found) {
+    let h = null, best = Math.max(W, H) * .22;
+    for (const o of free) { const d = dist(o.pts[0], pts[0]); if (d < best) { best = d; h = o; } }
+    let dt = 0;
+    if (h) {
+      free.delete(h); const prev = h.pts; dt = clamp((now - h.seen) / 1000, .008, .12);
+      const palm = dist(pts[0], pts[9]) || 1;
+      h.pts = pts.map((p, i) => { const a = clamp(.5 + dist(p, prev[i]) / palm * 1.6, .5, 1); return { x:prev[i].x + (p.x - prev[i].x) * a, y:prev[i].y + (p.y - prev[i].y) * a }; });
+      h.prev = prev;
+    } else { h = { pts, prev:pts, fingers:new Map(), fist:0, age:0, recent:[] }; hands.push(h); }
+    h.seen = now; h.age++; if (dt) gesture(h, dt, now);
+  }
+  for (const h of [...hands]) if (now - h.seen > 260) hands.splice(hands.indexOf(h), 1);
+}
+const threshold = () => 4.6 - +$('sense').value * .36;       // 以「每秒幾個掌長」計
+function gesture(h, dt, now) {
+  const p = h.pts, palm = dist(p[0], p[9]) || 1;
+  const curled = [8, 12, 16, 20].filter(i => dist(p[0], p[i]) < palm * 1.12).length;
+  h.fist = curled === 4 ? h.fist + dt : 0;
+  const found = [];
+  for (const i of TIPS) {
+    const speed = (p[i].y - h.prev[i].y) / dt / palm, f = h.fingers.get(i) || { peak:0, low:p[i], inside:null };
+    h.fingers.set(i, f);
+    const open = curled < 4 && (i === 4 || dist(p[0], p[i]) > palm * 1.18);
+    if (!open || h.age < 3) { f.peak = 0; f.inside = zoneAt(p[i]); continue; }
+    if (mode === 'touch') {
+      const z = zoneAt(p[i]), move = dist(p[i], h.prev[i]) / dt / palm;
+      if (z && z !== f.inside && move > .7) found.push({ zone:z, at:p[i], power:clamp(move / 9, .2, 1) });
+      f.inside = z; continue;
+    }
+    // 向下加速後急停或回彈的瞬間，才算一次敲擊
+    if (speed > f.peak) { f.peak = speed; f.low = p[i]; }
+    else if (f.peak > threshold() && speed < f.peak * .42) {
+      const tip = { x:p[i].x, y:Math.max(p[i].y, h.prev[i].y) };
+      const zone = zoneAt(tip);
+      if (zone) found.push({ zone, at:tip, power:clamp((f.peak - threshold()) / 9 + .22, .2, 1), finger:i });
+      f.peak = 0;
+    } else if (speed < .4) f.peak = 0;
+    if (speed > 0) f.low = p[i];
+  }
+  // 整隻手一起落下時，同一手短時間內最多響兩個音
+  h.recent = h.recent.filter(t => now - t < 85);
+  for (const s of found.sort((a, b) => b.power - a.power)) {
+    if (h.recent.length >= 2) break;
+    if (strike(s.zone, s.at, s.power)) h.recent.push(now);
+  }
+}
+
+/* ---------- 畫面 ---------- */
+let prevT = performance.now(), fistHold = 0, notice = '', noticeUntil = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - prevT) / 1000); prevT = now;
+  try { detect(now); } catch (err) { console.error(err); }
+  updateLoop(now); updateDemo(now);
+  tctx.save(); tctx.globalCompositeOperation = 'destination-out'; if (Math.random() < .12) { tctx.fillStyle = 'rgba(0,0,0,.035)'; tctx.fillRect(0, 0, W, H); } tctx.restore();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.drawImage(paper, 0, 0, W, H);
+  if (showCam && video?.videoWidth) {
+    const r = videoRect(); ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .3; ctx.filter = 'grayscale(1) contrast(1.35) brightness(1.15)';
+    ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, W - r.x - r.w, r.y, r.w, r.h); ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(trace, 0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = video && showCam ? .9 : 1; ctx.drawImage(body, 0, 0, W, H); ctx.globalAlpha = 1;
+  // 懸停提示
+  for (const h of hands) for (const i of [8, 12]) { const z = zoneAt(h.pts[i]); if (z && z !== 'rim') z.glow = Math.max(z.glow, .13); }
+  for (const f of fields) {
+    if (f.glow < .01) continue;
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.turn); ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, f.rx * 1.15);
+    g.addColorStop(0, `rgba(255,222,150,${f.glow * .72})`); g.addColorStop(.7, `rgba(255,190,110,${f.glow * .34})`); g.addColorStop(1, 'rgba(255,180,100,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, f.rx * 1.15, f.ry * 1.15, 0, 0, 7); ctx.fill(); ctx.restore();
+    f.glow *= Math.exp(-3.2 * dt);
+  }
+  for (let i = blooms.length - 1; i >= 0; i--) {
+    const b = blooms[i]; b.life -= dt * .75; if (b.life <= 0) { blooms.splice(i, 1); continue; }
+    const age = 1 - b.life, r = rng(b.seed);
+    for (let k = 0; k < 9; k++) { const a = r() * 6.3, d = b.rx * (.75 + age * 1.5) * (.7 + r() * .5); blot(ctx, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, b.rx * (.14 + r() * .24) * (.6 + age), b.rgb, b.life * b.life * .3); }
+    ctx.fillStyle = `rgba(35,26,20,${b.life})`; ctx.font = `${Math.round(Math.max(18, pan.r * .09))}px "DFKai-SB","KaiTi",serif`; ctx.textAlign = 'center';
+    ctx.fillText(b.name, b.x, b.y - b.rx - 10 - age * pan.r * .22);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.life -= dt * 1.15; if (r.life <= 0) { rings.splice(i, 1); continue; }
+    for (const k of [1, .66, .38]) { ctx.strokeStyle = `rgba(${r.rgb},${r.life * .5 * k})`; ctx.lineWidth = 1 + 3.5 * r.life * r.power * k; ctx.beginPath(); ctx.arc(r.x, r.y, r.r + (1 - r.life) * pan.r * (.2 + r.power * .35) * k, 0, 7); ctx.stroke(); }
+  }
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.life -= dt * 1.5; if (d.life <= 0) { drops.splice(i, 1); continue; }
+    d.vx *= Math.exp(-4 * dt); d.vy = d.vy * Math.exp(-4 * dt) + 140 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    ctx.fillStyle = `rgba(${d.rgb},${d.life * .75})`; ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (.4 + d.life), 0, 7); ctx.fill();
+  }
+  for (const h of hands) {
+    ctx.strokeStyle = 'rgba(247,238,218,.55)'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(h.pts[a].x, h.pts[a].y); ctx.lineTo(h.pts[b].x, h.pts[b].y); }
+    ctx.stroke(); ctx.strokeStyle = 'rgba(50,36,26,.6)'; ctx.lineWidth = 2; ctx.stroke();
+    for (const i of TIPS) { ctx.beginPath(); ctx.arc(h.pts[i].x, h.pts[i].y, 8, 0, 7); ctx.fillStyle = '#a8261c'; ctx.fill(); ctx.strokeStyle = '#f7eeda'; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+  const fists = hands.filter(h => h.fist > .12).length;
+  fistHold = fists === 2 ? fistHold + dt : 0;
+  if (fistHold > .35 && !damping) { damping = 1; dampAll(); clearLoop(); demo = null; $('bDemo').classList.remove('on'); notice = '止音'; noticeUntil = now + 1500; }
+  if (!fists) damping = 0;
+  if (running) {
+    $('info').textContent = now < noticeUntil ? notice : video ? (hands.length ? `看到 ${hands.length} 隻手` : '把手舉到鏡頭前') : '點擊音區，或按 1–9 與空白鍵';
+    $('loopInfo').textContent = { idle:'', armed:'敲第一下開始錄', recording:`● 錄音中 ${((now - loop.start) / 1000).toFixed(1)} 秒`, playing:`↻ 循環中 ${((now - loop.start) / loop.length * 100 | 0)}%` }[loop.state];
+    $('bLoop').textContent = { idle:'錄一段 (L)', armed:'取消錄音 (L)', recording:'完成並循環 (L)', playing:'停止循環 (L)' }[loop.state];
+    $('bLoop').classList.toggle('on', loop.state !== 'idle');
+  }
+}
+
+/* ---------- 介面 ---------- */
+function cycleScale() { dampAll(); scale = (scale + 1) % SCALES.length; $('bScale').textContent = `調式：${SCALES[scale].name} (S)`; layout(); makeBody(); }
+function cycleMode() { mode = mode === 'tap' ? 'touch' : 'tap'; $('bMode').textContent = `彈法：${mode === 'tap' ? '敲擊' : '輕觸'} (M)`; }
+function enter() { running = true; $('start').style.display = 'none'; $('bar').style.display = $('top').style.display = 'flex'; layout(); makeBody(); }
+const actions = { s:cycleScale, m:cycleMode, l:toggleLoop, c:clearLoop, d:toggleDemo, v:() => showCam = !showCam };
+for (const [id, key] of [['bScale','s'], ['bMode','m'], ['bLoop','l'], ['bClear','c'], ['bDemo','d'], ['bCam','v']]) $(id).onclick = e => { initAudio(); actions[key](); e.currentTarget.blur(); };
+$('sense').onchange = e => e.target.blur();
+addEventListener('keydown', e => {
+  if (!running || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '9') { const f = fields[+k - 1]; strike(f, f, .65); }
+  else if (k === ' ') { e.preventDefault(); const side = Math.random() < .5 ? -1 : 1; strike('rim', { x:pan.x + side * pan.r * .7, y:pan.y + pan.r * .68 }, .6); }
+  else actions[k]?.();
+});
+canvas.addEventListener('pointerdown', e => {
+  initAudio();
+  const p = { x:e.clientX, y:e.clientY }, zone = zoneAt(p);
+  if (zone) strike(zone, p, clamp(.35 + (zone === 'rim' ? .35 : (1 - dist(p, zone) / zone.rx) * .55), .3, 1));
+});
+$('goCam').onclick = async e => { const b = e.currentTarget; b.disabled = true; initAudio(); await startCamera(); b.disabled = false; };
+$('goMouse').onclick = () => { initAudio(); enter(); };
+GestureUI.config({ audio:() => ac });
+addEventListener('resize', resize); resize(); requestAnimationFrame(frame);
+if (location.hostname === 'localhost' && location.search === '?test') window.__pan = { get fields() { return fields; }, get pan() { return pan; }, get loop() { return loop; }, get voices() { return voices.size; }, get audio() { return ac; }, get master() { return master; }, hands, updateHands, strike, zoneAt, toggleLoop, toggleDemo, dampAll, rings };
+</script>
+</body>
+</html>
